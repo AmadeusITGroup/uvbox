@@ -213,8 +213,10 @@ Version management and updates.
 #### `[package.constraints]`
 Dependency freezing for reproducible installs.
 
-- **`static`** — Path to local constraints file
+- **`static`** — Local constraints file, embedded at build time. Relative paths start at the build working directory. HTTP(S) URLs are also supported.
 - **`dynamic`** — URL to remote constraints file (supports `<VERSION>` placeholder)
+
+Use one source. If both are set, `static` takes precedence. Missing local files fail the build. If remote constraints cannot be downloaded, installation or update stops. Constraints limit dependency versions without installing unrelated packages.
 
 #### `[certificates]`
 Bundle custom CA certificates.

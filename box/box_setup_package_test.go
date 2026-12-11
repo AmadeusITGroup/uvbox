@@ -139,7 +139,7 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 	gock.New("http://fakeconstraints.example").
 		Get("/constraints.txt").
 		Reply(200).
-		BodyString("packaging==24.0")
+		BodyString("packaging==24.0\ncowsay==6.1")
 
 	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "http://fakeconstraints.example/constraints.txt")
 
@@ -162,6 +162,9 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 		t.Fatalf("could not run pip freeze: %v", err)
 	}
 
+	if strings.Contains(string(out), "cowsay==") {
+		t.Fatal("an unrelated constraint was installed as a requirement")
+	}
 	expectedFreeze := "packaging==24.0"
 	if !strings.Contains(string(out), expectedFreeze) {
 		log.Fatalf("expected package %s to be installed, freeze list: %s", expectedFreeze, string(out))
