@@ -13,7 +13,7 @@ type PyProjectConfiguration struct {
 }
 
 type ToolConfiguration struct {
-	UVBOXConfiguration Configuration       `toml:"uvbox"`
+	UVBOXConfiguration inputConfiguration  `toml:"uvbox"`
 	UVConfiguration    ToolUvConfiguration `toml:"uv"`
 }
 
@@ -26,6 +26,23 @@ type ToolUvConfigurationIndex struct {
 	Name    string `toml:"name"`
 	Url     string `toml:"url"`
 	Default bool   `toml:"default"`
+}
+
+// inputConfiguration accepts the documented table alongside the original
+// Certs field. Only Configuration is serialized for the launcher.
+type inputConfiguration struct {
+	Configuration
+	Certificates CertificatesConfiguration `toml:"certificates"`
+}
+
+func (in inputConfiguration) resolve() (Configuration, error) {
+	if path := in.Certificates.Path; path != "" {
+		if in.Certs.Path != "" && in.Certs.Path != path {
+			return Configuration{}, fmt.Errorf("certificates.path and certs.path specify different bundles")
+		}
+		in.Certs.Path = path
+	}
+	return in.Configuration, nil
 }
 
 type Configuration struct {
@@ -82,7 +99,10 @@ func loadConfigurationFromPyprojectToml(filePath string) (Configuration, error) 
 		return Configuration{}, fmt.Errorf("could not load pyproject.toml file at %s: %w", filePath, err)
 	}
 
-	config := pyprojectConfiguration.Tool.UVBOXConfiguration
+	config, err := pyprojectConfiguration.Tool.UVBOXConfiguration.resolve()
+	if err != nil {
+		return Configuration{}, err
+	}
 
 	// If possible, we determine some environment variable from uv configurations
 	uvEnvironmentIndexLinesToAdd := computeConfigIndexUvEnvironmentFromToolUvIndexes(pyprojectConfiguration.Tool.UVConfiguration.Indexes)
@@ -127,12 +147,11 @@ func computeConfigIndexUvEnvironmentFromToolUvIndexes(indexes []ToolUvConfigurat
 }
 
 func loadConfigurationFromUvboxToml(filePath string) (Configuration, error) {
-	config := Configuration{}
-	_, err := toml.DecodeFile(filePath, &config)
-	if err != nil {
-		return config, fmt.Errorf("could not decode uvbox.toml file located at %s", filePath)
+	var input inputConfiguration
+	if _, err := toml.DecodeFile(filePath, &input); err != nil {
+		return Configuration{}, fmt.Errorf("could not decode uvbox.toml file located at %s", filePath)
 	}
-	return config, nil
+	return input.resolve()
 }
 
 func loadConfigurationFromDirectory(directory string) (Configuration, error) {

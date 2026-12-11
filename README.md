@@ -219,7 +219,8 @@ Dependency freezing for reproducible installs.
 Use one source. If both are set, `static` takes precedence. Missing local files fail the build. If remote constraints cannot be downloaded, installation or update stops. Constraints limit dependency versions without installing unrelated packages.
 
 #### `[certificates]`
-Bundle custom CA certificates.
+Bundle custom CA certificates. Use `[tool.uvbox.certificates]` in `pyproject.toml`.
+The legacy `[certs]` and `[tool.uvbox.certs]` names still work. If both spellings specify different nonempty paths, the build fails.
 
 - **`path`** — Path to certificate bundle (relative to working directory)
 
