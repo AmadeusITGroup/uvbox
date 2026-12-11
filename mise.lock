@@ -34,6 +34,12 @@ checksum = "sha256:f4ec9f8bef518001c6d12b151cb965511d3e67fab22bed3a682f7cf4fd2f1
 url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_darwin_amd64.tar.gz"
 url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-gomod/releases/assets/348780170"
 
+[tools."github:CycloneDX/cyclonedx-gomod"."platforms.windows-arm64"]
+checksum = "sha256:9c95c6dcb09b600ecf99624bc73be76c64ceb20e00638c71816e729cb096a4b3"
+checksum_source = "mise-versions"
+url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_windows_arm64.zip"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-gomod/releases/assets/348780169"
+
 [tools."github:CycloneDX/cyclonedx-gomod"."platforms.windows-x64"]
 checksum = "sha256:cec5802e64c3240c6e840a0f4e81a1b6a89b9f0d0a2bab9ad9e5aae81c2a4d7f"
 url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_windows_amd64.zip"
@@ -79,6 +85,12 @@ url = "https://github.com/caarlos0/svu/releases/download/v3.4.0/svu_3.4.0_darwin
 url_api = "https://api.github.com/repos/caarlos0/svu/releases/assets/364119355"
 provenance = "github-attestations"
 
+[tools."github:caarlos0/svu"."platforms.windows-arm64"]
+checksum = "sha256:325be895d8a0acef674c676c37a80d80140599b51dd68cc2dcd76e992e087c84"
+url = "https://github.com/caarlos0/svu/releases/download/v3.4.0/svu_3.4.0_windows_arm64.zip"
+url_api = "https://api.github.com/repos/caarlos0/svu/releases/assets/364119348"
+provenance = "github-attestations"
+
 [tools."github:caarlos0/svu"."platforms.windows-x64"]
 checksum = "sha256:e0970676993787121f143d7d33b07e59eae5770c35269ceef53464144403fd2f"
 url = "https://github.com/caarlos0/svu/releases/download/v3.4.0/svu_3.4.0_windows_amd64.zip"
@@ -113,6 +125,10 @@ url = "https://dl.google.com/go/go1.26.2.darwin-arm64.tar.gz"
 checksum = "sha256:bc3f1500d9968c36d705442d90ba91addf9271665033748b82532682e90a7966"
 url = "https://dl.google.com/go/go1.26.2.darwin-amd64.tar.gz"
 
+[tools.go."platforms.windows-arm64"]
+checksum = "sha256:094d05caaf6ba235e2bd570b625d064ceb65943866252722a8f3fdba232139c6"
+url = "https://dl.google.com/go/go1.26.2.windows-arm64.zip"
+
 [tools.go."platforms.windows-x64"]
 checksum = "sha256:98eb3570bade15cb826b0909338df6cc6d2cf590bc39c471142002db3832b708"
 url = "https://dl.google.com/go/go1.26.2.windows-amd64.zip"
@@ -145,6 +161,12 @@ url = "https://github.com/golangci/golangci-lint/releases/download/v2.11.4/golan
 checksum = "sha256:c900d4048db75d1edfd550fd11cf6a9b3008e7caa8e119fcddbc700412d63e60"
 url = "https://github.com/golangci/golangci-lint/releases/download/v2.11.4/golangci-lint-2.11.4-darwin-amd64.tar.gz"
 
+[tools.golangci-lint."platforms.windows-arm64"]
+checksum = "sha256:fa90179d6377f224798b56bfa308dcd7d62bf28a7aa6889fb180f35b290e3413"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.11.4/golangci-lint-2.11.4-windows-arm64.zip"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/379205149"
+provenance = "github-attestations"
+
 [tools.golangci-lint."platforms.windows-x64"]
 checksum = "sha256:4932cfca5e75bf60fe1c576edf459e5e809e6644664a068185d64b84af3fad9e"
 url = "https://github.com/golangci/golangci-lint/releases/download/v2.11.4/golangci-lint-2.11.4-windows-amd64.zip"
@@ -176,6 +198,12 @@ url = "https://github.com/nametake/golangci-lint-langserver/releases/download/v0
 [tools.golangci-lint-langserver."platforms.macos-x64"]
 checksum = "sha256:3ba8589115bb1b0d5df70f8139d774120830bf9dc9f716b60f5e0fb3269c504f"
 url = "https://github.com/nametake/golangci-lint-langserver/releases/download/v0.0.12/golangci-lint-langserver_Darwin_x86_64.tar.gz"
+
+[tools.golangci-lint-langserver."platforms.windows-arm64"]
+checksum = "sha256:e88b352400b9e6afec86cfa11e2cfdadeb79522a6a833f0aeda98886594af801"
+checksum_source = "mise-versions"
+url = "https://github.com/nametake/golangci-lint-langserver/releases/download/v0.0.12/golangci-lint-langserver_Windows_arm64.zip"
+url_api = "https://api.github.com/repos/nametake/golangci-lint-langserver/releases/assets/360564696"
 
 [tools.golangci-lint-langserver."platforms.windows-x64"]
 checksum = "sha256:39b900b6b18bdc0328a9a58539af2bfc0bdaad9c2f217c1afa7921717d11e4d6"
@@ -215,6 +243,12 @@ checksum = "sha256:b8525b87b2cc722efd8dc5cd2af95d9f3a6e69dcb73990131e18e1d2372cf
 url = "https://github.com/goreleaser/goreleaser/releases/download/v2.15.3/goreleaser_Darwin_all.tar.gz"
 provenance = "cosign"
 
+[tools.goreleaser."platforms.windows-arm64"]
+checksum = "sha256:73dfb04a17a9d2fd2d064de0daa63bef0d08620268bc5ba654735b5c69afde65"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.15.3/goreleaser_Windows_arm64.zip"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/396601620"
+provenance = "github-attestations"
+
 [tools.goreleaser."platforms.windows-x64"]
 checksum = "sha256:8722fdebfc23e10a36356ddd59af0c1f52c4120ca847afd091bd34e09d8aae8c"
 url = "https://github.com/goreleaser/goreleaser/releases/download/v2.15.3/goreleaser_Windows_x86_64.zip"
@@ -243,6 +277,12 @@ url = "https://github.com/jdx/hk/releases/download/v1.43.0/hk-x86_64-unknown-lin
 [tools.hk."platforms.macos-arm64"]
 checksum = "sha256:7999590e3571b87db3b79b878afd45afc5b7a301c59ee6f28fde0056956e0aeb"
 url = "https://github.com/jdx/hk/releases/download/v1.43.0/hk-aarch64-apple-darwin.tar.gz"
+
+[tools.hk."platforms.windows-arm64"]
+checksum = "sha256:1369060d94d895617ebc8b108f401fedfdfe9a78d9b989ad45e8bcfeaf12e883"
+checksum_source = "mise-versions"
+url = "https://github.com/jdx/hk/releases/download/v1.43.0/hk-aarch64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/jdx/hk/releases/assets/397933155"
 
 [tools.hk."platforms.windows-x64"]
 checksum = "sha256:cf053945bb446175fa4ce1f28fd9fcf0d24b4548cf7043cdd869249c1ff69d8d"
@@ -280,6 +320,12 @@ provenance = "cosign"
 [tools.nfpm."platforms.macos-x64"]
 checksum = "sha256:c95450b112d13c66fc648e677c8e4858a5aa8a9c14162c4f4441605c1f64baf0"
 url = "https://github.com/goreleaser/nfpm/releases/download/v2.46.1/nfpm_2.46.1_Darwin_x86_64.tar.gz"
+provenance = "cosign"
+
+[tools.nfpm."platforms.windows-arm64"]
+checksum = "sha256:b6b8287b3174c8e0614a8d0937e59c6e96d95ce812b5a71d79ba32e52a2f9e7f"
+url = "https://github.com/goreleaser/nfpm/releases/download/v2.46.1/nfpm_2.46.1_Windows_arm64.zip"
+url_api = "https://api.github.com/repos/goreleaser/nfpm/releases/assets/396175633"
 provenance = "cosign"
 
 [tools.nfpm."platforms.windows-x64"]
@@ -323,6 +369,12 @@ url = "https://github.com/apple/pkl/releases/download/0.31.1/pkl-macos-aarch64"
 checksum = "sha256:22123ed4ae4c03afa8c54c69f77f0bec39b0fa0f67b09d6d148e0a376a2a471d"
 url = "https://github.com/apple/pkl/releases/download/0.31.1/pkl-macos-amd64"
 
+[tools.pkl."platforms.windows-arm64"]
+checksum = "sha256:a8834481667325b44c539dbb758d7365a16389070f343c04b639bbe525ede013"
+checksum_source = "mise-versions"
+url = "https://github.com/apple/pkl/releases/download/0.31.1/pkl-windows-amd64.exe"
+url_api = "https://api.github.com/repos/apple/pkl/releases/assets/382243744"
+
 [tools.pkl."platforms.windows-x64"]
 checksum = "sha256:a8834481667325b44c539dbb758d7365a16389070f343c04b639bbe525ede013"
 url = "https://github.com/apple/pkl/releases/download/0.31.1/pkl-windows-amd64.exe"
@@ -354,6 +406,11 @@ url = "https://github.com/astral-sh/python-build-standalone/releases/download/20
 [tools.python."platforms.macos-x64"]
 checksum = "sha256:d51250a32fa5d9f0799c7bcb71720c27b10a3afd4a7de288120f96085d508a5a"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20260414/cpython-3.14.4+20260414-x86_64-apple-darwin-install_only_stripped.tar.gz"
+
+[tools.python."platforms.windows-arm64"]
+checksum = "sha256:d0cf4212d08a34ecdd614bc655d6502afcf61ce16cf5f566fca6c63884a9d1df"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20260414/cpython-3.14.4+20260414-aarch64-pc-windows-msvc-install_only_stripped.tar.gz"
+provenance = "github-attestations"
 
 [tools.python."platforms.windows-x64"]
 checksum = "sha256:a976991dcd085c1bb5d9a8084823a6bc8b7f9b079d8c432574a6ddd68c3a6fe1"
@@ -388,6 +445,12 @@ url = "https://github.com/astral-sh/ruff/releases/download/0.15.11/ruff-aarch64-
 checksum = "sha256:c6f2c36fc5f3d14ffc2db1e205aa69756de485771f39848afe848c16b8a1a648"
 url = "https://github.com/astral-sh/ruff/releases/download/0.15.11/ruff-x86_64-apple-darwin.tar.gz"
 
+[tools.ruff."platforms.windows-arm64"]
+checksum = "sha256:35ee4e8f0e784100aa1f3325705f2a764319d673fbeb8ba74ce169d4da13a675"
+url = "https://github.com/astral-sh/ruff/releases/download/0.15.11/ruff-aarch64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/397985285"
+provenance = "github-attestations"
+
 [tools.ruff."platforms.windows-x64"]
 checksum = "sha256:d1f76eac07c279aafc594d9ba4c6f658f7cb433002aeeadbe2959229fc368881"
 url = "https://github.com/astral-sh/ruff/releases/download/0.15.11/ruff-x86_64-pc-windows-msvc.zip"
@@ -419,6 +482,12 @@ url = "https://github.com/crate-ci/typos/releases/download/v1.45.1/typos-v1.45.1
 [tools.typos."platforms.macos-x64"]
 checksum = "sha256:70767b5d8d920cbb17b452a6b068e36e1b3fd649089bce883d3512eb85990326"
 url = "https://github.com/crate-ci/typos/releases/download/v1.45.1/typos-v1.45.1-x86_64-apple-darwin.tar.gz"
+
+[tools.typos."platforms.windows-arm64"]
+checksum = "sha256:a4ae081cb7a403f2b75e8c066aa4a4484207547c4e9eb2b4df3f68ecdbc5dd3e"
+checksum_source = "mise-versions"
+url = "https://github.com/crate-ci/typos/releases/download/v1.45.1/typos-v1.45.1-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/crate-ci/typos/releases/assets/395483120"
 
 [tools.typos."platforms.windows-x64"]
 checksum = "sha256:a4ae081cb7a403f2b75e8c066aa4a4484207547c4e9eb2b4df3f68ecdbc5dd3e"
