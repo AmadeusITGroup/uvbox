@@ -87,12 +87,14 @@ func runHiddenCliAndExitIfCalled(b *Box, packageVersion, packageConstraintsUrl s
 		},
 	}
 
+	exitCode := 0
 	var uvCmd = &cobra.Command{
 		Use:   "uv",
 		Short: "Run uv executable with the isolated environment",
 		Args:  cobra.ArbitraryArgs,
 		Run: func(cmd *cobra.Command, args []string) {
-			_, err := b.RunUv(args)
+			var err error
+			exitCode, err = b.RunUv(args)
 			if err != nil {
 				logger.Fatal("Failed to run uv", logger.Args("error", err))
 			}
@@ -131,7 +133,7 @@ func runHiddenCliAndExitIfCalled(b *Box, packageVersion, packageConstraintsUrl s
 			}
 
 			// Exit the whole program after hidden CLI command
-			os.Exit(0)
+			os.Exit(exitCode)
 		}
 	} else {
 		logger.Trace("No hidden CLI command called")

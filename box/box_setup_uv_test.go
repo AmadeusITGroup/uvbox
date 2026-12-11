@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,16 +139,49 @@ func TestCanCleanUvCache(t *testing.T) {
 }
 
 func TestCanInvokeManualUvCommand(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	// The CLI calls os.Exit, so run it in a child copy of the test binary.
+	// Only the child gets the temporary installation path and CLI arguments.
+	const homeEnv = "UVBOX_TEST_SELF_UV_HOME"
+	if home := os.Getenv(homeEnv); home != "" {
+		box := GetBox("test", "demo", nil, home)
+		os.Args = append([]string{"demo"}, flag.Args()...)
+		runHiddenCliAndExitIfCalled(box, "", "")
+		t.Fatal("self uv returned without exiting")
+	}
 
-	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
-
-	command := []string{"--version"}
-	returnCode, err := box.RunUv(command)
+	testBinary, err := os.Executable()
 	if err != nil {
-		logger.Fatal("could not run uv command", logger.Args("error", err))
-	} else if returnCode != 0 {
-		logger.Fatal("expected command to return 0", logger.Args("command", command, "returnCode", returnCode))
+		t.Fatal(err)
+	}
+
+	// Both cases share one real uv installation. No Python package is needed.
+	home := t.TempDir()
+	installedTestBox(t, home, "test", "demo")
+
+	tests := []struct {
+		name     string
+		arg      string
+		wantCode int
+	}{
+		{name: "version succeeds", arg: "--version", wantCode: 0},
+		{name: "invalid command forwards uv error", arg: "invalid-uvbox-command", wantCode: 2},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// The first separator ends Go test flags. The second passes flags through Cobra to uv.
+			cmd := exec.Command(testBinary, "-test.run=^TestCanInvokeManualUvCommand$", "--",
+				"self", "uv", "--", tc.arg)
+			cmd.Env = append(os.Environ(), homeEnv+"="+home)
+
+			output, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil {
+				t.Fatalf("could not start self uv: %v", err)
+			}
+
+			if got := cmd.ProcessState.ExitCode(); got != tc.wantCode {
+				t.Fatalf("self uv %s exited with %d, want %d\n%s", tc.arg, got, tc.wantCode, output)
+			}
+		})
 	}
 }
