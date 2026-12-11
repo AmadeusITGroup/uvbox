@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0  # Required for tag computation and goreleaser changelog
 
       - name: Setup mise
-        uses: jdx/mise-action@v4
+        uses: jdx/mise-action@v5
 
       # Compute tag, create it, and push to remote
       - id: compute-tag
