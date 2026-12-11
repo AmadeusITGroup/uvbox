@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func testDirectory(t *testing.T) string {
@@ -766,5 +768,101 @@ func assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t *testing.T, 
 func assertUvEnvironmentVariableInConfiguration(t *testing.T, configuration Configuration, variable string) {
 	if !slices.Contains(configuration.Uv.Environment, variable) {
 		t.Errorf("missing '%s' from configuration uv environment variables list '%v'", variable, configuration.Uv.Environment)
+	}
+}
+
+func TestCertificateConfiguration(t *testing.T) {
+	// The builder resolves relative bundle paths from the build directory.
+	t.Chdir(t.TempDir())
+
+	const bundleContents = "test bundle"
+	if err := os.WriteFile("bundle.crt", []byte(bundleContents), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Both config formats accept the documented table and its legacy spelling.
+	tests := []struct {
+		filename string
+		table    string
+	}{
+		{filename: "uvbox.toml", table: "[certificates]"},
+		{filename: "uvbox.toml", table: "[certs]"},
+
+		{filename: "pyproject.toml", table: "[tool.uvbox.certificates]"},
+		{filename: "pyproject.toml", table: "[tool.uvbox.certs]"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.filename+"/"+tc.table, func(t *testing.T) {
+			// Select the input file just as the CLI does with --config.
+			originalConfig := Config
+			t.Cleanup(func() { Config = originalConfig })
+
+			Config = filepath.Join(t.TempDir(), tc.filename)
+			input := tc.table + "\npath = 'bundle.crt'\n"
+			if err := os.WriteFile(Config, []byte(input), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			// Stage the files that Go will embed in the launcher.
+			repo := t.TempDir()
+			if err := insertFilesIntoBoxRepository(repo); err != nil {
+				t.Fatal(err)
+			}
+
+			// The launcher embeds the bundle under a fixed filename.
+			bundle, err := os.ReadFile(filepath.Join(repo, "ca-bundle.crt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(bundle) != bundleContents {
+				t.Fatalf("embedded bundle = %q, want %q", bundle, bundleContents)
+			}
+
+			// Every input spelling must produce the same Certs.Path field
+			// so the launcher knows to use the embedded bundle.
+			var embedded struct{ Certs CertificatesConfiguration }
+			if _, err := toml.DecodeFile(filepath.Join(repo, "uvbox.toml"), &embedded); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := embedded.Certs.Path; got != "bundle.crt" {
+				t.Fatalf("embedded Certs.Path = %q, want bundle.crt", got)
+			}
+		})
+	}
+}
+
+func TestCertificateConfigurationRejectsConflictingPaths(t *testing.T) {
+	// If both spellings point to different bundles, the builder cannot
+	// safely choose which one to embed.
+	tests := []struct {
+		filename string
+		input    string
+	}{
+		{
+			filename: "uvbox.toml",
+			input: `certificates.path = "a.crt"
+certs.path = "b.crt"`,
+		},
+		{
+			filename: "pyproject.toml",
+			input: `[tool.uvbox]
+certificates.path = "a.crt"
+certs.path = "b.crt"`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.filename, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), tc.filename)
+			if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := loadConfigurationFromFile(file); err == nil {
+				t.Fatal("expected conflicting certificate paths to fail")
+			}
+		})
 	}
 }

@@ -217,7 +217,8 @@ Dependency freezing for reproducible installs.
 - **`dynamic`** — URL to remote constraints file (supports `<VERSION>` placeholder)
 
 #### `[certificates]`
-Bundle custom CA certificates.
+Bundle custom CA certificates. Use `[tool.uvbox.certificates]` in `pyproject.toml`.
+The legacy `[certs]` and `[tool.uvbox.certs]` names still work. If both spellings specify different nonempty paths, the build fails.
 
 - **`path`** — Path to certificate bundle (relative to working directory)
 
