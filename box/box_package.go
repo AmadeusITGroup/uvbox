@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,9 @@ import (
 
 // INSTALL_WHEELS is a build flag that enables installing wheels instead of using pypi.
 var INSTALL_WHEELS = "no"
+
+//go:embed embedded_constraints.txt
+var embeddedConstraints string
 
 //go:embed wheels
 var wheelFiles embed.FS // Contains a wheels folder with embedded wheel files
@@ -87,22 +91,19 @@ func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion,
 	return nil
 }
 
-func (b *Box) InstallPackage(packageVersion, packageConstraintsUrl string) error {
+func (b *Box) InstallPackage(packageVersion, constraintsSource string) error {
 	constraintsFile := ""
-	if packageConstraintsUrl != "" {
-		file, err := downloadTemporaryFile(packageConstraintsUrl)
+	if constraintsSource != "" {
+		file, err := prepareConstraintsFile(constraintsSource)
 		if err != nil {
-			logger.Debug("Failed to download constraints file", logger.Args("error", err))
+			return fmt.Errorf("prepare package constraints: %w", err)
 		}
+		defer os.Remove(file)
 		constraintsFile = file
 	}
 
 	if err := b.uvToolInstall(packageVersion, constraintsFile); err != nil {
-		return fmt.Errorf("failed to install package %s: %v", b.PackageName, err)
-	}
-
-	if constraintsFile != "" {
-		_ = os.RemoveAll(constraintsFile)
+		return fmt.Errorf("failed to install package %s: %w", b.PackageName, err)
 	}
 	return nil
 }
@@ -244,7 +245,7 @@ func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstalla
 	}
 
 	if constraintsFile != "" {
-		commandArgs = append(commandArgs, "--with-requirements", constraintsFile)
+		commandArgs = append(commandArgs, "--constraints", constraintsFile)
 	}
 
 	env, err := b.commandsEnvironment()
@@ -414,30 +415,34 @@ func parseInstalledPackages(out []byte) map[string]InstalledPackage {
 	return installedPackages
 }
 
-func downloadTemporaryFile(url string) (string, error) {
-	logger.Debug("Downloading", logger.Args("url", url))
-	resp, err := http.Get(url)
+func prepareConstraintsFile(source string) (string, error) {
+	var content io.Reader
+	if source == "embedded_constraints.txt" {
+		content = strings.NewReader(embeddedConstraints)
+	} else {
+		resp, err := http.Get(source)
+		if err != nil {
+			return "", fmt.Errorf("fetch constraints: %w", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return "", fmt.Errorf("fetch constraints: %s", resp.Status)
+		}
+		content = resp.Body
+	}
+
+	file, err := os.CreateTemp("", "uvbox-constraints-*.txt")
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch file from %s: %w", url, err)
-	}
-	defer resp.Body.Close()
-
-	logger.Debug("Downloaded", logger.Args("status", resp.Status))
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch file from %s: %s", url, resp.Status)
+		return "", fmt.Errorf("create temporary constraints file: %w", err)
 	}
 
-	tmpFile, err := os.CreateTemp("", "uvbox-*")
-	if err != nil {
-		return "", fmt.Errorf("failed to create temporary file: %w", err)
+	_, copyErr := io.Copy(file, content)
+	closeErr := file.Close()
+	if copyErr != nil || closeErr != nil {
+		_ = os.Remove(file.Name())
+		return "", fmt.Errorf("write constraints: %w", errors.Join(copyErr, closeErr))
 	}
-
-	_, err = io.Copy(tmpFile, resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to write file: %w", err)
-	}
-
-	return tmpFile.Name(), nil
+	return file.Name(), nil
 }
 
 func extractWheelEntryInDirectory(directory, entryName string) (string, error) {

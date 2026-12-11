@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -167,11 +168,29 @@ type CompilationConfiguration struct {
 	OutputDirectory string
 }
 
+func isConstraintsURL(source string) bool {
+	u, err := url.Parse(strings.ReplaceAll(source, "<VERSION>", "1"))
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != ""
+}
+
 func insertFilesIntoBoxRepository(boxRepository string) error {
 	// Load configuration file
 	configuration, err := loadConfigurationFromCLIOrCurrentDirectory()
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
+	}
+
+	// Package local constraints so the target doesn't need the build machine's files.
+	constraints := &configuration.Package.Constraints
+	if constraints.Static == "" && constraints.Dynamic != "" && !isConstraintsURL(constraints.Dynamic) {
+		return fmt.Errorf("package.constraints.dynamic must be an HTTP(S) URL")
+	}
+	if constraints.Static != "" && !isConstraintsURL(constraints.Static) {
+		const name = "embedded_constraints.txt"
+		if _, err := copyFileToFolder(constraints.Static, name, boxRepository); err != nil {
+			return fmt.Errorf("embed package constraints: %w", err)
+		}
+		constraints.Static = name
 	}
 
 	// Save configuration file
