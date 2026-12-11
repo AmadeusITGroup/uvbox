@@ -383,30 +383,33 @@ type InstalledPackage struct {
 func parseInstalledPackages(out []byte) map[string]InstalledPackage {
 	installedPackages := map[string]InstalledPackage{}
 
-	text := string(out)
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	if len(lines) == 0 {
-		return installedPackages
-	}
-	for _, line := range lines {
-		// Skip if starts by -
-		if strings.HasPrefix("-", line) {
+	for raw := range strings.SplitSeq(string(out), "\n") {
+		line := strings.TrimSpace(raw)
+		if strings.HasPrefix(line, "-") {
 			continue
 		}
 
-		// First part is package name, second part is version starting by v
-		words := strings.Split(line, " ")
-		if len(words) < 2 {
+		// uv tool list --show-paths prints "name vVERSION (path)".
+		// Split only the header on whitespace, as paths can contain spaces.
+		header, path, ok := strings.Cut(line, " (")
+		if !ok {
 			continue
 		}
-		name := strings.TrimSpace(words[0])
-		version := strings.TrimPrefix(words[1], "v")
-		path := strings.TrimSpace(words[2])
-		path = strings.TrimPrefix(path, "(")
-		path = strings.TrimSuffix(path, ")")
+		path, ok = strings.CutSuffix(path, ")")
+		if !ok || path == "" {
+			continue
+		}
+		fields := strings.Fields(header)
+		if len(fields) != 2 {
+			continue
+		}
+		version, ok := strings.CutPrefix(fields[1], "v")
+		if !ok || version == "" {
+			continue
+		}
 
-		installedPackages[words[0]] = InstalledPackage{
-			Name:    name,
+		installedPackages[fields[0]] = InstalledPackage{
+			Name:    fields[0],
 			Version: version,
 			Path:    path,
 		}
