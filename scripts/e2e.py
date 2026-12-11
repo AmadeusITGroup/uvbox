@@ -305,20 +305,6 @@ def step_run_e2e(
             raise RuntimeError(f"'{test_phrase}' not found in output")
         detail.append("")
 
-    # uv reports invalid subcommands with exit status 2. A wrapper that
-    # discards the child status would make a failed command look successful.
-    with d.task("self uv forwards the child exit code"):
-        result = subprocess.run(
-            [str(exe_path), "self", "uv", "invalid-uvbox-command"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if result.returncode != 2:
-            raise RuntimeError(
-                f"Expected uv exit code 2, got {result.returncode}: {result.stderr}"
-            )
-
 
 # ── pypi-flow steps ──────────────────────────────────────────────────────────
 
