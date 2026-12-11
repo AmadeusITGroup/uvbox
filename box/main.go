@@ -7,17 +7,34 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"time"
 
 	"github.com/adrg/xdg"
 )
 
 func main() {
-	// Load user configuration
-	packageName, packageVersion, packageScript, packageConstraintsUrl, identifier, certificatesBundlePath, autoUpdateEnabled, uvVersion, uvMirror, uvEnviron, versionCheckErr := runConfiguration()
+	logger.Trace("Loading binary configuration file")
+	cfg, err := loadConfiguration()
+	if err != nil {
+		logger.Fatal("Failed to load configuration", logger.Args("error", err))
+	}
+	cfg.PanicIfInvalid()
+
+	packageName := cfg.PackageName()
+	clients := cfg.httpClients()
+	packageVersion, versionCheckErr := cfg.PackageVersion(clients.version)
+	packageScript := cfg.PackageScript()
+	packageConstraintsUrl := cfg.PackageConstraintsFileUrl(packageVersion)
+	identifier := cfg.ComputeIdentifier()
+	certificatesBundlePath := cfg.CertificatesBundlePath()
+	uvVersion := cfg.UvVersion()
+	uvMirror := cfg.UvMirror()
+	uvEnviron := cfg.UvEnviron()
+	autoUpdateEnabled := cfg.AutoUpdateEnabled()
+
+	logger.Debug("Configuration loaded", logger.Args("package", packageName, "version", packageVersion, "script", packageScript, "constraints", packageConstraintsUrl, "identifier", identifier, "certificates", certificatesBundlePath, "autoUpdate", autoUpdateEnabled, "uv version", uvVersion, "uv mirror", uvMirror, "uv environ", uvEnviron))
 
 	// Instantiate the installation box
-	box := GetBox(identifier, packageName, uvEnviron, xdg.DataHome)
+	box := newBox(identifier, packageName, uvEnviron, xdg.DataHome, clients)
 	box.SetUvVersion(uvVersion)
 	box.SetUvInstallationReleasesMirror(uvMirror)
 	box.SetCertificatesBundlePath(certificatesBundlePath)
@@ -30,30 +47,6 @@ func main() {
 
 	// Run
 	runPackageAndExit(packageName, packageScript, box)
-}
-
-func runConfiguration() (packageName, packageVersion, packageScript, packageConstraintsUrl, identifier, certificatesBundlePath string, autoUpdateEnabled bool, uvVersion, uvMirror string, uvEnviron []string, versionCheckErr error) {
-	logger.Trace("Loading binary configuration file")
-	cfg, err := loadConfiguration()
-	if err != nil {
-		logger.Fatal("Failed to load configuration", logger.Args("error", err))
-	}
-	cfg.PanicIfInvalid()
-
-	packageName = cfg.PackageName()
-	packageVersion, versionCheckErr = cfg.PackageVersion()
-	packageScript = cfg.PackageScript()
-	packageConstraintsUrl = cfg.PackageConstraintsFileUrl(packageVersion)
-	identifier = cfg.ComputeIdentifier()
-	certificatesBundlePath = cfg.CertificatesBundlePath()
-	uvVersion = cfg.UvVersion()
-	uvMirror = cfg.UvMirror()
-	uvEnviron = cfg.UvEnviron()
-	autoUpdateEnabled = cfg.AutoUpdateEnabled()
-
-	logger.Debug("Configuration loaded", logger.Args("package", packageName, "version", packageVersion, "script", packageScript, "constraints", packageConstraintsUrl, "identifier", identifier, "certificates", certificatesBundlePath, "autoUpdate", autoUpdateEnabled, "uv version", uvVersion, "uv mirror", uvMirror, "uv environ", uvEnviron))
-
-	return
 }
 
 func runPackageAndExit(packageName string, packageScript string, box *Box) {
@@ -130,12 +123,9 @@ func trimText(text string) string {
 	return strings.Trim(firstLine, "\n\r\t\b ")
 }
 
-// A version check runs on the startup path even when the app is installed.
-var versionClient = &http.Client{Timeout: 5 * time.Second}
-
-func readVersionFromRemote(url string) (string, error) {
+func readVersionFromRemote(client *http.Client, url string) (string, error) {
 	logger.Debug("Fetching version", logger.Args("url", url))
-	resp, err := versionClient.Get(url)
+	resp, err := client.Get(url)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch version from %s: %w", url, err)
 	}

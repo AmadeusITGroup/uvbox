@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 // Inspect each request before it reaches the network. Simulate expiration
@@ -27,41 +29,70 @@ func (tr timeoutTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 }
 
 func TestLauncherHTTPTimeouts(t *testing.T) {
-	const url = "https://example.invalid"
-
-	// These tests share the default transport, so restore it after each case.
-	checkTimeout := func(t *testing.T, maxWait time.Duration) {
-		original := http.DefaultTransport
-		t.Cleanup(func() { http.DefaultTransport = original })
-		http.DefaultTransport = timeoutTransport{t: t, maxWait: maxWait}
+	tests := []struct {
+		name        string
+		config      string
+		version     time.Duration
+		constraints time.Duration
+		archive     time.Duration
+	}{
+		{
+			name:        "defaults",
+			version:     5 * time.Second,
+			constraints: 30 * time.Second,
+			archive:     5 * time.Minute,
+		},
+		{
+			name:        "override only the version check",
+			config:      `package.version.timeout = "1500ms"`,
+			version:     1500 * time.Millisecond,
+			constraints: 30 * time.Second,
+			archive:     5 * time.Minute,
+		},
+		{
+			name: "independent download timeouts",
+			config: `package.constraints.timeout = "1m30s"
+uv.download-timeout = "10m"`,
+			version:     5 * time.Second,
+			constraints: 90 * time.Second,
+			archive:     10 * time.Minute,
+		},
 	}
 
-	t.Run("dynamic version", func(t *testing.T) {
-		checkTimeout(t, 5*time.Second)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var cfg Configuration
+			if err := toml.Unmarshal([]byte(tc.config), &cfg); err != nil {
+				t.Fatal(err)
+			}
 
-		var cfg Configuration
-		cfg.Package.Version.Dynamic = url
-		_, err := cfg.PackageVersion()
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("expected version check timeout, got %v", err)
-		}
-	})
+			// Each launcher owns its clients. Other tests can keep using the real network.
+			clients := cfg.httpClients()
+			check := func(name string, client *http.Client, want time.Duration) {
+				t.Helper()
+				if client.Timeout != want {
+					t.Fatalf("%s timeout = %s, want %s", name, client.Timeout, want)
+				}
+				client.Transport = timeoutTransport{t: t, maxWait: want}
+			}
+			check("version", clients.version, tc.version)
+			check("constraints", clients.constraints, tc.constraints)
+			check("archive", clients.archive, tc.archive)
 
-	t.Run("remote constraints", func(t *testing.T) {
-		checkTimeout(t, 30*time.Second)
+			const url = "https://example.invalid"
+			cfg.Package.Version.Dynamic = url
 
-		_, err := prepareConstraintsFile(url)
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("expected constraints timeout, got %v", err)
-		}
-	})
+			if _, err := cfg.PackageVersion(clients.version); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("expected version check timeout, got %v", err)
+			}
 
-	t.Run("uv archive", func(t *testing.T) {
-		checkTimeout(t, 5*time.Minute)
+			if _, err := prepareConstraintsFile(clients.constraints, url); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("expected constraints timeout, got %v", err)
+			}
 
-		_, err := downloadArchiveContent(url)
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("expected archive timeout, got %v", err)
-		}
-	})
+			if _, err := downloadArchiveContent(clients.archive, url); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("expected archive timeout, got %v", err)
+			}
+		})
+	}
 }

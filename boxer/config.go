@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -62,15 +63,29 @@ type PackageConfiguration struct {
 	Constraints PackageConstraintsConfiguration
 }
 
+// Validate at build time and preserve the original duration in the embedded TOML.
+type timeout string
+
+func (t *timeout) UnmarshalText(text []byte) error {
+	duration, err := time.ParseDuration(string(text))
+	if err != nil || duration <= 0 {
+		return fmt.Errorf("expected a positive duration such as 5s or 1m30s, got %q", text)
+	}
+	*t = timeout(text)
+	return nil
+}
+
 type PackageVersionConfiguration struct {
 	AutoUpdate bool `toml:"auto-update"`
 	Static     string
 	Dynamic    string
+	Timeout    timeout `toml:"timeout,omitempty"`
 }
 
 type PackageConstraintsConfiguration struct {
 	Static  string
 	Dynamic string
+	Timeout timeout `toml:"timeout,omitempty"`
 }
 
 type CertificatesConfiguration struct {
@@ -78,16 +93,17 @@ type CertificatesConfiguration struct {
 }
 
 type UvConfiguration struct {
-	Version     string
-	Mirror      string
-	Environment []string
+	Version         string
+	Mirror          string
+	Environment     []string
+	DownloadTimeout timeout `toml:"download-timeout,omitempty"`
 }
 
 func loadPyprojectToml(filePath string) (PyProjectConfiguration, error) {
 	config := PyProjectConfiguration{}
 	_, err := toml.DecodeFile(filePath, &config)
 	if err != nil {
-		return config, fmt.Errorf("could not decode pyproject.toml file located at %s", filePath)
+		return config, fmt.Errorf("could not decode pyproject.toml file located at %s: %w", filePath, err)
 	}
 
 	return config, nil
@@ -149,7 +165,7 @@ func computeConfigIndexUvEnvironmentFromToolUvIndexes(indexes []ToolUvConfigurat
 func loadConfigurationFromUvboxToml(filePath string) (Configuration, error) {
 	var input inputConfiguration
 	if _, err := toml.DecodeFile(filePath, &input); err != nil {
-		return Configuration{}, fmt.Errorf("could not decode uvbox.toml file located at %s", filePath)
+		return Configuration{}, fmt.Errorf("could not decode uvbox.toml file located at %s: %w", filePath, err)
 	}
 	return input.resolve()
 }
@@ -187,7 +203,7 @@ func loadConfigurationFromFile(filePath string) (Configuration, error) {
 
 	// If it's a .toml containing tool.uvbox
 	if ok, err := tomlContainsToolUvbox(filePath); err != nil {
-		return Configuration{}, fmt.Errorf("error while checking if the given file is an usable pyproject.toml")
+		return Configuration{}, fmt.Errorf("check for tool.uvbox: %w", err)
 	} else if ok {
 		return loadConfigurationFromPyprojectToml(filePath)
 	} else {

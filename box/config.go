@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -30,11 +31,13 @@ type PackageVersionConfiguration struct {
 	AutoUpdate bool `toml:"auto-update"`
 	Static     string
 	Dynamic    string
+	Timeout    timeout `toml:"timeout"`
 }
 
 type PackageConstraintsConfiguration struct {
 	Static  string
 	Dynamic string
+	Timeout timeout `toml:"timeout"`
 }
 
 type CertificatesConfiguration struct {
@@ -42,9 +45,10 @@ type CertificatesConfiguration struct {
 }
 
 type UvConfiguration struct {
-	Version     string
-	Mirror      string
-	Environment []string
+	Version         string
+	Mirror          string
+	Environment     []string
+	DownloadTimeout timeout `toml:"download-timeout"`
 }
 
 func loadConfiguration() (Configuration, error) {
@@ -90,7 +94,7 @@ func (c Configuration) AutoUpdateEnabled() bool {
 	return c.Package.Version.AutoUpdate
 }
 
-func (c Configuration) PackageVersion() (string, error) {
+func (c Configuration) PackageVersion(client *http.Client) (string, error) {
 	logger.Trace("Checking package version")
 	packageVersionWanted := c.Package.Version.Static
 	if c.Package.Version.Static == "" {
@@ -99,7 +103,7 @@ func (c Configuration) PackageVersion() (string, error) {
 		}
 
 		logger.Trace("Reading dynamic version")
-		if value, err := readVersionFromRemote(c.Package.Version.Dynamic); err != nil {
+		if value, err := readVersionFromRemote(client, c.Package.Version.Dynamic); err != nil {
 			return "", fmt.Errorf("failed to read dynamic version: %w", err)
 		} else {
 			logger.Trace("Dynamic version read", logger.Args("version", value))
