@@ -45,6 +45,8 @@ func main() {
 	// Delete and generate empty certificates bundle file
 	generateEmptyFileIfMissing(CERTIFICATES_BUNDLE_FILENAME)
 
+	generateEmptyFileIfMissing("embedded_constraints.txt")
+
 	// Generate empty wheels folder
 	generateEmptyFolderIfMissing(WHEELS_FOLDER)
 
