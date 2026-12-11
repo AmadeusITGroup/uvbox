@@ -418,12 +418,14 @@ func parseInstalledPackages(out []byte) map[string]InstalledPackage {
 	return installedPackages
 }
 
+var constraintsClient = &http.Client{Timeout: 30 * time.Second}
+
 func prepareConstraintsFile(source string) (string, error) {
 	var content io.Reader
 	if source == "embedded_constraints.txt" {
 		content = strings.NewReader(embeddedConstraints)
 	} else {
-		resp, err := http.Get(source)
+		resp, err := constraintsClient.Get(source)
 		if err != nil {
 			return "", fmt.Errorf("fetch constraints: %w", err)
 		}

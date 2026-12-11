@@ -100,7 +100,7 @@ func (c Configuration) PackageVersion() (string, error) {
 
 		logger.Trace("Reading dynamic version")
 		if value, err := readVersionFromRemote(c.Package.Version.Dynamic); err != nil {
-			return "", fmt.Errorf("failed to read dynamic version: %v", err)
+			return "", fmt.Errorf("failed to read dynamic version: %w", err)
 		} else {
 			logger.Trace("Dynamic version read", logger.Args("version", value))
 			packageVersionWanted = value

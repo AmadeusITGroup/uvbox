@@ -475,14 +475,10 @@ func (b *Box) determineUvDownloadUrl() (string, error) {
 
 }
 
-func downloadArchiveContent(url string) ([]byte, error) {
-	// Download the file
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return []byte{}, fmt.Errorf("failed to create GET HTTP request: %w", err)
-	}
+var archiveClient = &http.Client{Timeout: 5 * time.Minute}
 
-	resp, err := http.DefaultClient.Do(req)
+func downloadArchiveContent(url string) ([]byte, error) {
+	resp, err := archiveClient.Get(url)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to perform get request: %w", err)
 	}

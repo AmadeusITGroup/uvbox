@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"github.com/adrg/xdg"
 )
@@ -129,11 +130,14 @@ func trimText(text string) string {
 	return strings.Trim(firstLine, "\n\r\t\b ")
 }
 
+// A version check runs on the startup path even when the app is installed.
+var versionClient = &http.Client{Timeout: 5 * time.Second}
+
 func readVersionFromRemote(url string) (string, error) {
 	logger.Debug("Fetching version", logger.Args("url", url))
-	resp, err := http.Get(url)
+	resp, err := versionClient.Get(url)
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch version from %s: %v", url, err)
+		return "", fmt.Errorf("failed to fetch version from %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 

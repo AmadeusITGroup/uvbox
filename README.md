@@ -129,7 +129,6 @@ script = "main"  # Entry point from your package
 
 [tool.uvbox.package.version]
 dynamic = "https://example.com/my-app/version.txt"  # Fetch version from URL
-static = "1.0.0"  # Fallback version if dynamic fetch fails
 auto-update = true
 
 # Optional: Constrain dependencies
@@ -164,7 +163,7 @@ script = "my_entrypoint"
 
 [package.version]
 # Pin to specific version
-static = "2.1.0"
+# static = "2.1.0"
 # Or use dynamic version from URL
 dynamic = "https://example.com/my-app/version.txt"
 # Enable automatic updates before each run
@@ -176,7 +175,7 @@ auto-update = true
 dynamic = "https://example.com/my-app/<VERSION>/constraints.txt"
 
 # Or use a static constraints file
-static = "./constraints.txt"
+# static = "./constraints.txt"
 
 [certificates]
 # Bundle custom CA certificates (useful behind corporate firewalls)
@@ -359,17 +358,17 @@ path = "./company-ca-bundle.crt"
 
 ### Version Fallback Strategy
 
-Use dynamic versioning with fallback:
+To check for updates on each launch, set a dynamic version URL and leave `static` unset. A static version takes precedence and skips the remote check.
 
 ```toml
 [package.version]
-# Try to fetch latest version from URL
 dynamic = "https://cdn.example.com/my-app/latest.txt"
-# Fallback to this version if URL is unreachable
-static = "1.0.0"
-# Check for updates before each run
 auto-update = true
 ```
+
+The launcher allows 5 seconds for the version check. If the check fails, it warns and runs the installed version. A first installation requires a successful version check.
+
+Remote constraints have a 30-second timeout and the uv archive has a 5-minute timeout. These limits include reading the response body. If either download times out, the installation or update stops.
 
 ## Examples
 
