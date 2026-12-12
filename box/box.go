@@ -57,7 +57,7 @@ func newBox(identifier, packageName string, uvExtraEnviron []string, homePath st
 		UvVersion:                    "",
 	}
 
-	box.logUvEnvironmentVariables()
+	logger.Debug("Configured box", logger.Args("package", packageName, "extraUVVariables", len(uvExtraEnviron)))
 	return box
 }
 
@@ -92,10 +92,6 @@ func (b *Box) uvEnvironmentVariables() []string {
 	env = append(env, userExtraUvEnvironment...)
 
 	return env
-}
-
-func (b *Box) logUvEnvironmentVariables() {
-	logger.Debug("Using UV environment variables", logger.ArgsFromMap(environListAsMap(b.uvEnvironmentVariables())))
 }
 
 func (b *Box) commandsEnvironment() ([]string, error) {
@@ -187,16 +183,6 @@ func (b *Box) dedicatedFolder() string {
 // uvboxHomePath returns the path to the uvbox home path.
 func (b *Box) uvboxHomePath() string {
 	return filepath.Join(b.HomePath, "uvbox")
-}
-
-func environListAsMap(environment []string) map[string]any {
-	envMap := make(map[string]any)
-	for _, env := range environment {
-		if i := strings.Index(env, "="); i >= 0 {
-			envMap[env[:i]] = env[i+1:]
-		}
-	}
-	return envMap
 }
 
 // filterOutPythonEnvironmentVariables removes environment variables that could

@@ -17,7 +17,7 @@ func getLogLevel() pterm.LogLevel {
 	return pterm.LogLevelInfo
 }
 
-var logger = pterm.DefaultLogger.WithLevel(getLogLevel())
+var logger = pterm.DefaultLogger.WithLevel(getLogLevel()).WithWriter(os.Stderr)
 
 func debugEnabled() bool {
 	debugEnvVar := os.Getenv("UVBOX_DEBUG")

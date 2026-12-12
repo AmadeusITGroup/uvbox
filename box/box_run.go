@@ -57,6 +57,6 @@ func (b *Box) RunUv(args []string) (int, error) {
 	} else if exitError, ok := err.(*exec.ExitError); ok {
 		return exitError.ExitCode(), nil
 	} else {
-		return 1, fmt.Errorf("failed to run uv command %s %v: %w", executable, args, err)
+		return 1, fmt.Errorf("failed to run uv command %s: %w", executable, err)
 	}
 }

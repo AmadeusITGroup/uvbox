@@ -26,6 +26,7 @@ var wheelFiles embed.FS // Contains a wheels folder with embedded wheel files
 
 func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl string) error {
 	cfg := yacspin.Config{
+		Writer:          os.Stderr,
 		Frequency:       50 * time.Millisecond,
 		CharSet:         yacspin.CharSets[14],
 		Suffix:          " 📦 Setting up package...",
@@ -35,21 +36,21 @@ func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl st
 
 	spinnerErr := spinner.Start()
 	if spinnerErr != nil {
-		fmt.Printf("Failed to start spinner: %v\n", spinnerErr)
+		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
 	}
 	err := b.InstallPackage(packageVersion, packageConstraintsUrl)
 	if err != nil {
 		spinner.StopFailMessage(fmt.Sprintf("Failed to install %s", b.PackageName))
 		spinnerErr := spinner.StopFail()
 		if spinnerErr != nil {
-			fmt.Printf("Failed to stop spinner: %v\n", spinnerErr)
+			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 		}
-		return fmt.Errorf("failed to install package %s: %v", b.PackageName, err)
+		return fmt.Errorf("failed to install package %s: %w", b.PackageName, err)
 	} else {
 		if spinnerErr == nil {
 			spinnerErr = spinner.Stop()
 			if spinnerErr != nil {
-				fmt.Printf("Failed to stop spinner: %v\n", err)
+				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 			}
 		}
 	}
@@ -59,6 +60,7 @@ func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl st
 
 func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion, packageConstraintsUrl string) error {
 	cfg := yacspin.Config{
+		Writer:          os.Stderr,
 		Frequency:       50 * time.Millisecond,
 		CharSet:         yacspin.CharSets[14],
 		Suffix:          fmt.Sprintf(" 🚀 Updating from %s to %s...", packageCurrentVersion, packageNewVersion),
@@ -68,7 +70,7 @@ func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion,
 
 	spinnerErr := spinner.Start()
 	if spinnerErr != nil {
-		fmt.Printf("Failed to start spinner: %v\n", spinnerErr)
+		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
 	}
 
 	err := b.InstallPackage(packageNewVersion, packageConstraintsUrl)
@@ -76,14 +78,14 @@ func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion,
 		spinner.StopFailMessage(fmt.Sprintf("Failed to install %s", b.PackageName))
 		spinnerErr = spinner.StopFail()
 		if spinnerErr != nil {
-			fmt.Printf("Failed to stop spinner: %v\n", spinnerErr)
+			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 		}
-		return fmt.Errorf("failed to update package %s: %v", b.PackageName, err)
+		return fmt.Errorf("failed to update package %s: %w", b.PackageName, err)
 	} else {
 		if spinnerErr == nil {
 			spinnerErr = spinner.Stop()
 			if spinnerErr != nil {
-				fmt.Printf("Failed to stop spinner: %v\n", err)
+				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 			}
 		}
 	}
@@ -256,15 +258,15 @@ func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstalla
 	cmd := exec.Command(commandArgs[0], commandArgs[1:]...)
 	cmd.Env = env
 	cmd.Stderr = os.Stderr
-	// Enable Stdout if debug is enabled
+	// Installer diagnostics must stay separate from the launched application's stdout.
 	if debugEnabled() || traceEnabled() {
-		cmd.Stdout = os.Stdout
+		cmd.Stdout = os.Stderr
 	}
-	logger.Trace("Running", logger.Args("command", commandArgs, "env", env))
+	logger.Trace("Running uv tool install")
 
 	err = cmd.Run()
 	if err != nil {
-		return fmt.Errorf("failed to run command %v: %w", commandArgs, err)
+		return fmt.Errorf("failed to run uv tool install: %w", err)
 	}
 
 	logger.Debug("Installed", logger.Args("package", b.PackageName))
@@ -296,7 +298,7 @@ func (b *Box) uvToolUninstall() error {
 	cmd.Env = env
 	cmd.Stderr = os.Stderr
 	if debugEnabled() {
-		cmd.Stdout = os.Stdout
+		cmd.Stdout = os.Stderr
 	}
 	logger.Trace("Running", logger.Args("command", commandArgs))
 
@@ -423,15 +425,12 @@ func prepareConstraintsFile(client *http.Client, source string) (string, error) 
 	if source == "embedded_constraints.txt" {
 		content = strings.NewReader(embeddedConstraints)
 	} else {
-		resp, err := client.Get(source)
+		body, err := fetch(client, "constraints", source)
 		if err != nil {
-			return "", fmt.Errorf("fetch constraints: %w", err)
+			return "", err
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return "", fmt.Errorf("fetch constraints: %s", resp.Status)
-		}
-		content = resp.Body
+		defer body.Close()
+		content = body
 	}
 
 	file, err := os.CreateTemp("", "uvbox-constraints-*.txt")

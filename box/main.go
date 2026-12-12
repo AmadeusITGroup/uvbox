@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -30,8 +29,6 @@ func main() {
 	uvMirror := cfg.UvMirror()
 	uvEnviron := cfg.UvEnviron()
 	autoUpdateEnabled := cfg.AutoUpdateEnabled()
-
-	logger.Debug("Configuration loaded", logger.Args("package", packageName, "version", packageVersion, "script", packageScript, "constraints", packageConstraintsUrl, "identifier", identifier, "certificates", certificatesBundlePath, "autoUpdate", autoUpdateEnabled, "uv version", uvVersion, "uv mirror", uvMirror, "uv environ", uvEnviron))
 
 	// Instantiate the installation box
 	box := newBox(identifier, packageName, uvEnviron, xdg.DataHome, clients)
@@ -124,16 +121,10 @@ func trimText(text string) string {
 }
 
 func readVersionFromRemote(client *http.Client, url string) (string, error) {
-	logger.Debug("Fetching version", logger.Args("url", url))
-	resp, err := client.Get(url)
+	body, err := fetch(client, "version", url)
 	if err != nil {
-		return "", fmt.Errorf("failed to fetch version from %s: %w", url, err)
+		return "", err
 	}
-	defer resp.Body.Close()
-
-	logger.Debug("Fetched", logger.Args("status", resp.Status))
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch version from %s: %s", url, resp.Status)
-	}
-	return trimReaderContent(resp.Body)
+	defer body.Close()
+	return trimReaderContent(body)
 }
