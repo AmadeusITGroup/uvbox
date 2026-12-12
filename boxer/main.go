@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/AmadeusITGroup/uvbox/boxer/internal/targz"
 	"github.com/charmbracelet/fang"
 	"github.com/mholt/archives"
 	"github.com/pterm/pterm"
@@ -58,14 +60,7 @@ func main() {
 		Use:   "pypi",
 		Short: "Use a pypi package to generate a standalone executable",
 		Args:  cobra.NoArgs,
-		PreRun: func(cmd *cobra.Command, args []string) {
-			preRun()
-		},
-		Run: func(cmd *cobra.Command, args []string) {
-			if err := run(); err != nil {
-				logger.Fatal("failed ton run pypi command", logger.Args("error", err))
-			}
-		},
+		RunE:  runBuild,
 	}
 	pypiCmd.Flags().StringVarP(
 		&Config, "config", "c", "", "Configuration file",
@@ -85,12 +80,7 @@ func main() {
 		Use:   "wheel",
 		Short: "Use wheel package(s) to generate a standalone executable",
 		Args:  cobra.MinimumNArgs(1),
-		Run: func(cmd *cobra.Command, args []string) {
-			WheelsToEmbed = args
-			if err := run(); err != nil {
-				logger.Fatal("failed to run wheel command", logger.Args("error", err))
-			}
-		},
+		RunE:  runBuild,
 	}
 
 	wheelCmd.Flags().StringVarP(
@@ -123,43 +113,44 @@ func main() {
 	}
 }
 
-func preRun() {
-	validateOutputDirectoryFlag()
-	validateGoAvailability()
-	validateNfpmAvailability()
-	validateWheelsToEmbed()
+// Cobra validates the argument count before calling this handler. PyPI
+// builds have no positional arguments. Wheel builds pass the files to embed.
+func runBuild(_ *cobra.Command, wheels []string) error {
+	if err := validateBuildInputs(wheels); err != nil {
+		return err
+	}
+
+	WheelsToEmbed = wheels
+	return run()
 }
 
-func validateOutputDirectoryFlag() {
+func validateBuildInputs(wheels []string) error {
 	if Output == "" {
-		logger.Fatal("output directory is required")
+		return errors.New("output directory is required")
 	}
-}
 
-func validateGoAvailability() {
-	_, err := exec.LookPath("go")
-	if err != nil {
-		logger.Fatal("go is required to build boxes")
+	if _, err := exec.LookPath("go"); err != nil {
+		return fmt.Errorf("go is required to build boxes: %w", err)
 	}
-}
 
-func validateNfpmAvailability() {
-	if Nfpm != "" {
-		_, err := exec.LookPath("nfpm")
+	// With no platform flags, the builder targets every OS, including Linux.
+	buildLinux := Linux || (!Darwin && !Windows)
+	if Nfpm != "" && buildLinux {
+		if _, err := exec.LookPath("nfpm"); err != nil {
+			return fmt.Errorf("nfpm is required to build Linux packages: %w", err)
+		}
+	}
+
+	for _, wheel := range wheels {
+		info, err := os.Stat(wheel)
 		if err != nil {
-			logger.Fatal("nfpm is required to build linux packages!")
+			return fmt.Errorf("check wheel %q: %w", wheel, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("wheel %q must be a regular file", wheel)
 		}
 	}
-}
-
-func validateWheelsToEmbed() {
-	for _, wheel := range WheelsToEmbed {
-		if ok, err := fileExists(wheel); err != nil {
-			logger.Fatal("error while checking if wheel exists", logger.Args("path", wheel, "error", err))
-		} else if !ok {
-			logger.Fatal("wheel should be an existing file", logger.Args("path", wheel))
-		}
-	}
+	return nil
 }
 
 type CompilationConfiguration struct {
@@ -276,9 +267,8 @@ func run() error {
 			putils.LettersFromStringWithStyle("UV", pterm.FgCyan.ToStyle()),
 			putils.LettersFromStringWithStyle("BOX", pterm.FgLightMagenta.ToStyle()))
 
-		err := renderer.Render() // Render the big text to the terminal
-		if err != nil {
-			_ = fmt.Sprintln("failed to display banner: %w", err)
+		if err := renderer.Render(); err != nil {
+			logger.Warn("Failed to display banner", logger.Args("error", err))
 		}
 	}
 
@@ -293,10 +283,10 @@ func run() error {
 	boxRepository, err := extractBoxRepository(temporaryDirectory)
 	if err != nil {
 		return fmt.Errorf("failed to extract box repository: %w", err)
-	} else {
-		if err = insertFilesIntoBoxRepository(boxRepository); err != nil {
-			return fmt.Errorf("failed to insert files required for the compilation into the box repository: %w", err)
-		}
+	}
+
+	if err := insertFilesIntoBoxRepository(boxRepository); err != nil {
+		return fmt.Errorf("prepare box repository: %w", err)
 	}
 
 	// Compile for every target
@@ -698,21 +688,29 @@ func compileAndArchiveAndPackageExecutable(repository, executableName, platform,
 
 func buildWithSpinner(repository, platform, arch, executableName string) error {
 	spinnerMessage := " 📦 Building for " + platform + "/" + arch
-	spinner, _ := pterm.DefaultSpinner.Start(spinnerMessage)
+	spinner, spinnerErr := pterm.DefaultSpinner.Start(spinnerMessage)
+	if spinnerErr != nil {
+		logger.Warn("Failed to start spinner", logger.Args("error", spinnerErr))
+	}
 
 	// Compile the executable
 	archive, hasPackaged, err := compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch)
 	if err != nil {
-		spinner.Fail(err)
+		if spinnerErr == nil {
+			spinner.Fail(err)
+		}
 		return fmt.Errorf("failed to compile & archive executable: %w", err)
 	}
 
-	// Success messages
-	spinner.Success(fmt.Sprintf("%s/%s 👉 %s", strings.ToUpper(platform), strings.ToUpper(arch), archive)) // Resolve spinner with success message.
+	target := strings.ToUpper(platform + "/" + arch)
+	message := fmt.Sprintf("%s 👉 %s", target, archive)
+	if spinnerErr == nil {
+		spinner.Success(message)
+	} else {
+		pterm.Success.Println(message)
+	}
 	if hasPackaged {
-		successMessage := fmt.Sprintf("%s/%s 👉 Package(s) generated!", strings.ToUpper(platform), strings.ToUpper(arch))
-		spinner, _ = pterm.DefaultSpinner.Start("")
-		spinner.Success(successMessage)
+		pterm.Success.Println(target + " 👉 Package(s) generated!")
 	}
 
 	return nil
@@ -768,15 +766,9 @@ func gzipFile(source, destination, entryName string) error {
 	if err != nil {
 		return fmt.Errorf("could not touch destination archive %s: %w", destination, err)
 	}
-	defer out.Close()
 
-	format := archives.CompressedArchive{
-		Compression: archives.Gz{},
-		Archival:    archives.Tar{},
-	}
-
-	err = format.Archive(context.Background(), out, files)
-	if err != nil {
+	writeErr := targz.Write(context.Background(), out, files)
+	if err := errors.Join(writeErr, out.Close()); err != nil {
 		return fmt.Errorf("failed to archive %s into %s: %w", source, destination, err)
 	}
 
@@ -794,12 +786,15 @@ func zipFile(source, destination, entryName string) error {
 	if err != nil {
 		return fmt.Errorf("failed to create target file: %w", err)
 	}
-	defer zipfile.Close()
 
-	// Create zip writer
-	archive := zip.NewWriter(zipfile)
-	defer archive.Close()
+	writeErr := writeZip(zipfile, source, entryName)
+	if err := errors.Join(writeErr, zipfile.Close()); err != nil {
+		return fmt.Errorf("write ZIP archive %s: %w", destination, err)
+	}
+	return nil
+}
 
+func writeZip(out io.Writer, source, entryName string) error {
 	// Open source file
 	file, err := os.Open(source)
 	if err != nil {
@@ -821,17 +816,16 @@ func zipFile(source, destination, entryName string) error {
 	header.Name = entryName
 	header.Method = zip.Deflate
 
+	archive := zip.NewWriter(out)
 	writer, err := archive.CreateHeader(header)
 	if err != nil {
 		return fmt.Errorf("failed to create file in archive: %w", err)
 	}
 
-	// Copy contents
-	if _, err = io.Copy(writer, file); err != nil {
-		return fmt.Errorf("failed to copy contents: %w", err)
-	}
-
-	return nil
+	// Close flushes the ZIP directory. A successful copy alone does not
+	// guarantee that the archive reached the destination.
+	_, copyErr := io.Copy(writer, file)
+	return errors.Join(copyErr, archive.Close())
 }
 
 // extractGzipFolder extracts a tar.gz archive to a destination folder.
@@ -902,9 +896,8 @@ func extractGzipFolder(gzipFile []byte, destination string) error {
 		if err != nil {
 			return fmt.Errorf("failed to create file %s: %w", targetPath, err)
 		}
-		defer outFile.Close()
-
-		if _, err := io.Copy(outFile, rc); err != nil {
+		_, copyErr := io.Copy(outFile, rc)
+		if err := errors.Join(copyErr, outFile.Close()); err != nil {
 			return fmt.Errorf("failed to write file contents to %s: %w", targetPath, err)
 		}
 
