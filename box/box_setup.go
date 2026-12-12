@@ -475,14 +475,8 @@ func (b *Box) determineUvDownloadUrl() (string, error) {
 
 }
 
-func downloadArchiveContent(url string) ([]byte, error) {
-	// Download the file
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return []byte{}, fmt.Errorf("failed to create GET HTTP request: %w", err)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
+func downloadArchiveContent(client *http.Client, url string) ([]byte, error) {
+	resp, err := client.Get(url)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to perform get request: %w", err)
 	}
@@ -508,7 +502,7 @@ func (b *Box) downloadUv() ([]byte, error) {
 
 	logger.Debug("Downloading UV", logger.Args("URL", url))
 
-	content, err := downloadArchiveContent(url)
+	content, err := downloadArchiveContent(b.clients.archive, url)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to download uv: %w", err)
 	}

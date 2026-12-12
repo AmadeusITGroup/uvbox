@@ -129,12 +129,16 @@ script = "main"  # Entry point from your package
 
 [tool.uvbox.package.version]
 dynamic = "https://example.com/my-app/version.txt"  # Fetch version from URL
-static = "1.0.0"  # Fallback version if dynamic fetch fails
 auto-update = true
+timeout = "5s"
 
 # Optional: Constrain dependencies
 [tool.uvbox.package.constraints]
 dynamic = "https://example.com/my-app/<VERSION>/constraints.txt"
+timeout = "30s"
+
+[tool.uvbox.uv]
+download-timeout = "5m"
 
 # uv index and mirror configuration will be automatically be used
 [[tool.uv.index]]
@@ -164,7 +168,7 @@ script = "my_entrypoint"
 
 [package.version]
 # Pin to specific version
-static = "2.1.0"
+# static = "2.1.0"
 # Or use dynamic version from URL
 dynamic = "https://example.com/my-app/version.txt"
 # Enable automatic updates before each run
@@ -176,7 +180,7 @@ auto-update = true
 dynamic = "https://example.com/my-app/<VERSION>/constraints.txt"
 
 # Or use a static constraints file
-static = "./constraints.txt"
+# static = "./constraints.txt"
 
 [certificates]
 # Bundle custom CA certificates (useful behind corporate firewalls)
@@ -197,6 +201,8 @@ environment = [
 
 ### Configuration Reference
 
+Timeouts are optional. Use a quoted positive duration such as `"1500ms"`, `"5s"`, or `"1m30s"`. The builder rejects zero, negative, malformed and unitless values. Each timeout covers the whole HTTP request, including redirects and reading the response body.
+
 #### `[package]`
 Core package configuration.
 
@@ -209,12 +215,14 @@ Version management and updates.
 - **`static`** — Pin to a specific version (e.g., `"1.2.3"`)
 - **`dynamic`** — URL to a text file containing the version to install
 - **`auto-update`** — Check for updates before each run (may slow startup)
+- **`timeout`** — Time allowed to fetch the dynamic version (default `"5s"`).
 
 #### `[package.constraints]`
 Dependency freezing for reproducible installs.
 
 - **`static`** — Local constraints file, embedded at build time. Relative paths start at the build working directory. HTTP(S) URLs are also supported.
 - **`dynamic`** — URL to remote constraints file (supports `<VERSION>` placeholder)
+- **`timeout`** — Time allowed to download remote constraints (default `"30s"`). Local files are embedded at build time.
 
 Use one source. If both are set, `static` takes precedence. Missing local files fail the build. If remote constraints cannot be downloaded, installation or update stops. Constraints limit dependency versions without installing unrelated packages.
 
@@ -231,6 +239,7 @@ Configure uv installation and behavior.
 
 - **`version`** — Specific uv version to download and use (e.g., `"0.11.6"`)
 - **`mirror`** — Alternative download URL for uv releases (e.g., `"https://mirror.example.com/uv/releases/download"`)
+- **`download-timeout`** — Time allowed to download the uv archive (default `"5m"`). This does not change how long uv waits for Python or package downloads.
 - **`environment`** — Array of environment variables to set for uv runtime behavior
 
 See [uv's documentation](https://docs.astral.sh/uv/configuration/environment/) for available environment variables.
@@ -359,17 +368,17 @@ path = "./company-ca-bundle.crt"
 
 ### Version Fallback Strategy
 
-Use dynamic versioning with fallback:
+To check for updates on each launch, set a dynamic version URL and leave `static` unset. A static version takes precedence and skips the remote check.
 
 ```toml
 [package.version]
-# Try to fetch latest version from URL
 dynamic = "https://cdn.example.com/my-app/latest.txt"
-# Fallback to this version if URL is unreachable
-static = "1.0.0"
-# Check for updates before each run
 auto-update = true
 ```
+
+By default the launcher allows 5 seconds for the version check. If the check fails, it warns and runs the installed version. A first installation requires a successful version check.
+
+If the uv archive or remote constraints download times out, the installation or update stops.
 
 ## Examples
 

@@ -30,6 +30,7 @@ var embeddedCertificatesBundle []byte
 //
 // - launcher script
 type Box struct {
+	clients                      httpClients
 	InstallationIdentifier       string
 	PackageName                  string
 	HomePath                     string
@@ -41,7 +42,12 @@ type Box struct {
 
 // GetBox returns a new Box instance with the given identifier and home path.
 func GetBox(identifier, packageName string, uvExtraEnviron []string, homePath string) *Box {
+	return newBox(identifier, packageName, uvExtraEnviron, homePath, Configuration{}.httpClients())
+}
+
+func newBox(identifier, packageName string, uvExtraEnviron []string, homePath string, clients httpClients) *Box {
 	box := &Box{
+		clients:                      clients,
 		InstallationIdentifier:       identifier,
 		PackageName:                  packageName,
 		HomePath:                     homePath,

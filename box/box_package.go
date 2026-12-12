@@ -94,7 +94,7 @@ func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion,
 func (b *Box) InstallPackage(packageVersion, constraintsSource string) error {
 	constraintsFile := ""
 	if constraintsSource != "" {
-		file, err := prepareConstraintsFile(constraintsSource)
+		file, err := prepareConstraintsFile(b.clients.constraints, constraintsSource)
 		if err != nil {
 			return fmt.Errorf("prepare package constraints: %w", err)
 		}
@@ -418,12 +418,12 @@ func parseInstalledPackages(out []byte) map[string]InstalledPackage {
 	return installedPackages
 }
 
-func prepareConstraintsFile(source string) (string, error) {
+func prepareConstraintsFile(client *http.Client, source string) (string, error) {
 	var content io.Reader
 	if source == "embedded_constraints.txt" {
 		content = strings.NewReader(embeddedConstraints)
 	} else {
-		resp, err := http.Get(source)
+		resp, err := client.Get(source)
 		if err != nil {
 			return "", fmt.Errorf("fetch constraints: %w", err)
 		}
