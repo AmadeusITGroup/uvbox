@@ -28,7 +28,7 @@ uv.download-timeout = "10m"
 			if err := insertFilesIntoBoxRepository(repo); err != nil {
 				t.Fatal(err)
 			}
-			cfg, err := loadConfigurationFromUvboxToml(filepath.Join(repo, "uvbox.toml"))
+			cfg, err := loadConfigurationFromUvboxTOML(filepath.Join(repo, "uvbox.toml"))
 			if err != nil {
 				t.Fatal(err)
 			}

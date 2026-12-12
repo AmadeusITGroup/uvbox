@@ -19,7 +19,7 @@ func TestForwardArgumentsAndReturnCode(t *testing.T) {
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
 	// cowsay --help returns code 0
 	setTestArgs(t, "cowsay", "--help")
@@ -40,7 +40,7 @@ func TestCanRunInstalledPackageAndForwardReturnFailureCode(t *testing.T) {
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
 	setTestArgs(t, "cowsay", "--bad-argument")
 

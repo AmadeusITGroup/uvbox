@@ -55,11 +55,11 @@ func testCanDetectFileInParentDirectory(t *testing.T, filename string) {
 	}
 }
 
-func TestCanDetectPyProjectTomlInParentDirectories(t *testing.T) {
+func TestCanDetectPyProjectTOMLInParentDirectories(t *testing.T) {
 	testCanDetectFileInParentDirectory(t, "pyproject.toml")
 }
 
-func TestCanDetectUvboxTomlInParentDirectories(t *testing.T) {
+func TestCanDetectUvboxTOMLInParentDirectories(t *testing.T) {
 	testCanDetectFileInParentDirectory(t, "uvbox.toml")
 }
 
@@ -75,23 +75,23 @@ func testCanDetectFileMissingInDirectory(t *testing.T, filename string) {
 	}
 }
 
-func TestCanDetectIfUvboxTomlInDirectory(t *testing.T) {
+func TestCanDetectIfUvboxTOMLInDirectory(t *testing.T) {
 	testCanDetectFileInDirectory(t, "uvbox.toml")
 }
 
-func TestCanDetectIfPyprojectTomlInDirectory(t *testing.T) {
+func TestCanDetectIfPyprojectTOMLInDirectory(t *testing.T) {
 	testCanDetectFileInDirectory(t, "pyproject.toml")
 }
 
-func TestCanDetectUvboxTomlMissingInDirectory(t *testing.T) {
+func TestCanDetectUvboxTOMLMissingInDirectory(t *testing.T) {
 	testCanDetectFileMissingInDirectory(t, "uvbox.toml")
 }
 
-func TestCanDetectPyprojectTomlMissingInDirectory(t *testing.T) {
+func TestCanDetectPyprojectTOMLMissingInDirectory(t *testing.T) {
 	testCanDetectFileMissingInDirectory(t, "pyproject.toml")
 }
 
-func TestCanDetectIfPyprojectTomlMissesToolUvbox(t *testing.T) {
+func TestCanDetectIfPyprojectTOMLMissesToolUvbox(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -117,7 +117,7 @@ func TestCanDetectIfPyprojectTomlMissesToolUvbox(t *testing.T) {
 	}
 }
 
-func TestCanDetectIfPyprojectTomlContainsToolUvbox(t *testing.T) {
+func TestCanDetectIfPyprojectTOMLContainsToolUvbox(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -146,7 +146,7 @@ func TestCanDetectIfPyprojectTomlContainsToolUvbox(t *testing.T) {
 	}
 }
 
-func TestCanDetectIfPyprojectTomlContainsToolUvboxWhenOnlyUvboxPackageName(t *testing.T) {
+func TestCanDetectIfPyprojectTOMLContainsToolUvboxWhenOnlyUvboxPackageName(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -175,7 +175,7 @@ func TestCanDetectIfPyprojectTomlContainsToolUvboxWhenOnlyUvboxPackageName(t *te
 	}
 }
 
-func TestCanReadConfigPackageFromPyprojectToml(t *testing.T) {
+func TestCanReadConfigPackageFromPyprojectTOML(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -199,7 +199,7 @@ func TestCanReadConfigPackageFromPyprojectToml(t *testing.T) {
 	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
 
 	// Parse tool.uvbox.package
-	configuration, err := loadConfigurationFromPyprojectToml(pyprojectFile)
+	configuration, err := loadConfigurationFromPyprojectTOML(pyprojectFile)
 	if err != nil {
 		t.Errorf("error while parsing uvbox package configuration from pyproject.toml: %s", err)
 	}
@@ -246,7 +246,7 @@ func assertPackageNameAndScriptFromConfiguration(t *testing.T, configuration Con
 	}
 }
 
-func TestCanReadConfigPackageFromUvboxToml(t *testing.T) {
+func TestCanReadConfigPackageFromUvboxTOML(t *testing.T) {
 	content := `
 		[package]
 		name = "my-package"
@@ -257,7 +257,7 @@ func TestCanReadConfigPackageFromUvboxToml(t *testing.T) {
 	_, uvboxFile := testDirectoryWithFileContent(t, "uvbox.toml", content)
 
 	// Parse uvbox.toml
-	configuration, err := loadConfigurationFromUvboxToml(uvboxFile)
+	configuration, err := loadConfigurationFromUvboxTOML(uvboxFile)
 	if err != nil {
 		t.Errorf("error while loading test pyproject.toml located at %s: %s", uvboxFile, err)
 	}
@@ -275,7 +275,7 @@ func setConfigFlag(t *testing.T, path string) {
 	Config = path
 }
 
-func TestCanLoadUvboxTomlFromCLIArgumentValue(t *testing.T) {
+func TestCanLoadUvboxTOMLFromCLIArgumentValue(t *testing.T) {
 	content := `
 		[package]
 		name = "my-package"
@@ -292,7 +292,7 @@ func TestCanLoadUvboxTomlFromCLIArgumentValue(t *testing.T) {
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
 }
 
-func TestCanLoadUvboxTomlFromWorkingDirectory(t *testing.T) {
+func TestCanLoadUvboxTOMLFromWorkingDirectory(t *testing.T) {
 	content := `
 		[package]
 		name = "my-package"
@@ -309,7 +309,7 @@ func TestCanLoadUvboxTomlFromWorkingDirectory(t *testing.T) {
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
 }
 
-func TestCanLoadUvboxTomlFromWorkingDirectoryParent(t *testing.T) {
+func TestCanLoadUvboxTOMLFromWorkingDirectoryParent(t *testing.T) {
 	content := `
 		[package]
 		name = "my-package"
@@ -326,7 +326,7 @@ func TestCanLoadUvboxTomlFromWorkingDirectoryParent(t *testing.T) {
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
 }
 
-func TestCanLoadPyprojectTomlFromCLIArgumentValue(t *testing.T) {
+func TestCanLoadPyprojectTOMLFromCLIArgumentValue(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -358,7 +358,7 @@ func TestCanLoadPyprojectTomlFromCLIArgumentValue(t *testing.T) {
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package-from-pyproject", "my.script:run")
 }
 
-func TestCanLoadPyprojectTomlFromWorkingDirectory(t *testing.T) {
+func TestCanLoadPyprojectTOMLFromWorkingDirectory(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"
@@ -390,7 +390,7 @@ func TestCanLoadPyprojectTomlFromWorkingDirectory(t *testing.T) {
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package-from-pyproject", "my.script:run")
 }
 
-func TestCanLoadPyprojectTomlFromWorkingDirectoryParent(t *testing.T) {
+func TestCanLoadPyprojectTOMLFromWorkingDirectoryParent(t *testing.T) {
 	content := `
 		[project]
 		name = "your_project_name"

@@ -75,7 +75,7 @@ dynamic = %q
 			}
 
 			// Check the configuration the launcher will read after packaging.
-			cfg, err := loadConfigurationFromUvboxToml(filepath.Join(repo, "uvbox.toml"))
+			cfg, err := loadConfigurationFromUvboxTOML(filepath.Join(repo, "uvbox.toml"))
 			if err != nil {
 				t.Fatal(err)
 			}
