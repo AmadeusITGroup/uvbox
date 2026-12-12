@@ -10,9 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
-
-	"github.com/theckman/yacspin"
 )
 
 // INSTALL_WHEELS is a build flag that enables installing wheels instead of using pypi.
@@ -25,71 +22,23 @@ var embeddedConstraints string
 var wheelFiles embed.FS // Contains a wheels folder with embedded wheel files
 
 func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl string) error {
-	cfg := yacspin.Config{
-		Writer:          os.Stderr,
-		Frequency:       50 * time.Millisecond,
-		CharSet:         yacspin.CharSets[14],
-		Suffix:          " 📦 Setting up package...",
-		SuffixAutoColon: true,
-	}
-	spinner, _ := yacspin.New(cfg)
-
-	spinnerErr := spinner.Start()
-	if spinnerErr != nil {
-		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
-	}
-	err := b.InstallPackage(packageVersion, packageConstraintsUrl)
+	err := withSpinner(" 📦 Setting up package...", "Failed to install "+b.PackageName, func() error {
+		return b.InstallPackage(packageVersion, packageConstraintsUrl)
+	})
 	if err != nil {
-		spinner.StopFailMessage(fmt.Sprintf("Failed to install %s", b.PackageName))
-		spinnerErr := spinner.StopFail()
-		if spinnerErr != nil {
-			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-		}
 		return fmt.Errorf("failed to install package %s: %w", b.PackageName, err)
-	} else {
-		if spinnerErr == nil {
-			spinnerErr = spinner.Stop()
-			if spinnerErr != nil {
-				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-			}
-		}
 	}
-
 	return nil
 }
 
 func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion, packageConstraintsUrl string) error {
-	cfg := yacspin.Config{
-		Writer:          os.Stderr,
-		Frequency:       50 * time.Millisecond,
-		CharSet:         yacspin.CharSets[14],
-		Suffix:          fmt.Sprintf(" 🚀 Updating from %s to %s...", packageCurrentVersion, packageNewVersion),
-		SuffixAutoColon: true,
-	}
-	spinner, _ := yacspin.New(cfg)
-
-	spinnerErr := spinner.Start()
-	if spinnerErr != nil {
-		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
-	}
-
-	err := b.InstallPackage(packageNewVersion, packageConstraintsUrl)
+	message := fmt.Sprintf(" 🚀 Updating from %s to %s...", packageCurrentVersion, packageNewVersion)
+	err := withSpinner(message, "Failed to install "+b.PackageName, func() error {
+		return b.InstallPackage(packageNewVersion, packageConstraintsUrl)
+	})
 	if err != nil {
-		spinner.StopFailMessage(fmt.Sprintf("Failed to install %s", b.PackageName))
-		spinnerErr = spinner.StopFail()
-		if spinnerErr != nil {
-			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-		}
 		return fmt.Errorf("failed to update package %s: %w", b.PackageName, err)
-	} else {
-		if spinnerErr == nil {
-			spinnerErr = spinner.Stop()
-			if spinnerErr != nil {
-				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-			}
-		}
 	}
-
 	return nil
 }
 
@@ -117,7 +66,7 @@ func (b *Box) UninstallPackage() error {
 func (b *Box) IsPackageInstalled() (bool, error) {
 	uvInstalled, err := b.uvInstalled()
 	if err != nil {
-		return false, fmt.Errorf("failed to check if package %s is installed: %v", b.PackageName, err)
+		return false, fmt.Errorf("failed to check if package %s is installed: %w", b.PackageName, err)
 	} else if !uvInstalled {
 		return false, nil
 	}
@@ -421,11 +370,10 @@ func extractWheelEntryInDirectory(directory, entryName string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to create temporary file %s: %w", entryName, err)
 	}
-	defer destFile.Close()
 
-	// Copy the content of the wheel file to the destination file
-	_, err = io.Copy(destFile, wheelFile)
-	if err != nil {
+	// Finish writing the wheel before handing it to uv.
+	_, copyErr := io.Copy(destFile, wheelFile)
+	if err := errors.Join(copyErr, destFile.Close()); err != nil {
 		return "", fmt.Errorf("failed to copy embedded wheel %s: %w", entryName, err)
 	}
 

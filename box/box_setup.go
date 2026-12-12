@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,10 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/mholt/archives"
-	"github.com/theckman/yacspin"
 )
 
 var CONFIGURATION_FILENAME = "uvbox.toml"
@@ -38,38 +37,7 @@ func (b *Box) NeedsInstall() (bool, error) {
 
 // InstallWithSpinner installs the box with a spinner showing progress to the user
 func (b *Box) InstallWithSpinner() error {
-	cfg := yacspin.Config{
-		Writer:    os.Stderr,
-		Frequency: 50 * time.Millisecond,
-		CharSet:   yacspin.CharSets[14],
-		// Message with wrench emoji
-		Suffix:          " 📦 Preparing environment...",
-		SuffixAutoColon: true,
-	}
-	spinner, _ := yacspin.New(cfg)
-
-	spinnerErr := spinner.Start()
-	if spinnerErr != nil {
-		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
-	}
-
-	err := b.Install()
-	if err != nil {
-		spinner.StopFailMessage("Failed to set up environment")
-		spinnerErr = spinner.StopFail()
-		if spinnerErr != nil {
-			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-		}
-		return err
-	} else {
-		if spinnerErr == nil {
-			spinnerErr = spinner.Stop()
-			if spinnerErr != nil {
-				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
-			}
-		}
-	}
-	return nil
+	return withSpinner(" 📦 Preparing environment...", "Failed to set up environment", b.Install)
 }
 
 // Install installs the box
@@ -305,6 +273,11 @@ func symlinkExecutableAtRoot(executableName string, destination string) error {
 	windowsExecutableName := unixExecutableName + ".exe"
 	// Move uv and uvx to their parent parent folder
 	symlinkExecutables := func(path string, d os.DirEntry, err error) error {
+		// WalkDir can report an error without a directory entry.
+		if err != nil {
+			return err
+		}
+
 		if d.Type().IsRegular() {
 			if d.Name() == unixExecutableName || d.Name() == windowsExecutableName {
 				newPath := filepath.Join(destination, d.Name())
@@ -399,9 +372,8 @@ func extractArchive(source []byte, destination string) error {
 		if err != nil {
 			return fmt.Errorf("failed to create file %s: %w", targetPath, err)
 		}
-		defer outFile.Close()
-
-		if _, err := io.Copy(outFile, rc); err != nil {
+		_, copyErr := io.Copy(outFile, rc)
+		if err := errors.Join(copyErr, outFile.Close()); err != nil {
 			return fmt.Errorf("failed to write file contents to %s: %w", targetPath, err)
 		}
 
