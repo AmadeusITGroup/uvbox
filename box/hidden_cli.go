@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func runHiddenCliAndExitIfCalled(b *Box, packageVersion, packageConstraintsUrl string) {
+func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 
 	binaryName := "binary"
 	if len(os.Args) > 0 {
@@ -69,7 +69,13 @@ func runHiddenCliAndExitIfCalled(b *Box, packageVersion, packageConstraintsUrl s
 				logger.Fatal("Failed to get installed version", logger.Args("package", b.PackageName, "error", err))
 			}
 
-			err = b.InstallPackageWithSpinner(packageVersion, packageConstraintsUrl)
+			// An explicit update checks the version even when automatic updates are off.
+			version, err := cfg.PackageVersion(b.clients.version)
+			if err != nil {
+				logger.Fatal("Could not check version", logger.Args("package", b.PackageName, "error", err))
+			}
+
+			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileUrl(version))
 			if err != nil {
 				logger.Fatal("Failed to install", logger.Args("package", b.PackageName, "error", err))
 			}

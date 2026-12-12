@@ -145,7 +145,7 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 	if home := os.Getenv(homeEnv); home != "" {
 		box := GetBox("test", "demo", nil, home)
 		os.Args = append([]string{"demo"}, flag.Args()...)
-		runHiddenCliAndExitIfCalled(box, "", "")
+		runHiddenCliAndExitIfCalled(box, Configuration{})
 		t.Fatal("self uv returned without exiting")
 	}
 

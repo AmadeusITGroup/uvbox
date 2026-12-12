@@ -376,7 +376,9 @@ dynamic = "https://cdn.example.com/my-app/latest.txt"
 auto-update = true
 ```
 
-By default the launcher allows 5 seconds for the version check. If the check fails, it warns and runs the installed version. A first installation requires a successful version check.
+The launcher fetches the dynamic version on first installation. Once the package is installed, normal launches skip the lookup unless `auto-update = true`. Among the `self` commands, only `self update` fetches the dynamic version, even when automatic updates are disabled.
+
+The default timeout is 5 seconds. If the lookup fails or returns a blank first line, an automatic check warns and runs the installed version. A first installation or manual update stops with an error.
 
 If the uv archive or remote constraints download times out, the installation or update stops.
 
