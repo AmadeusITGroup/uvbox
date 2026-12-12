@@ -118,7 +118,7 @@ func (b *Box) uvEnvironmentVariables() []string {
 	return env
 }
 
-func (b *Box) commandsEnvironment() ([]string, error) {
+func (b *Box) commandsEnvironment() []string {
 	// Get uv environment variables for this box
 	env := b.uvEnvironmentVariables()
 
@@ -133,10 +133,7 @@ func (b *Box) commandsEnvironment() ([]string, error) {
 
 	// Add SSL_CERT_FILE and REQUESTS_CA_BUNDLE if asked by the user
 	if b.CertificatesBundle != "" {
-		bundlePath, err := b.InstalledCertificatesBundleFilePath()
-		if err != nil {
-			return []string{}, fmt.Errorf("could not get certificates bundle file path: %w", err)
-		}
+		bundlePath := b.InstalledCertificatesBundleFilePath()
 
 		env = append(
 			env,
@@ -145,29 +142,29 @@ func (b *Box) commandsEnvironment() ([]string, error) {
 		)
 	}
 
-	return env, nil
+	return env
 }
 
 // InstalledUvExecutablePath returns the path to the uv executable for the current installation.
 // It does not check if the file exists.
-func (b *Box) InstalledUvExecutablePath() (string, error) {
-	uvFolder := b.dedicatedUvFolderPath()
-
+func (b *Box) InstalledUvExecutablePath() string {
+	name := "uv"
 	if runtime.GOOS == "windows" {
-		return filepath.Join(uvFolder, "uv.exe"), nil
-	} else {
-		return filepath.Join(uvFolder, "uv"), nil
+		name = "uv.exe"
 	}
+
+	return filepath.Join(b.dedicatedUvFolderPath(), name)
 }
 
 // InstalledUvboxConfigurationFilePath returns the path to the uvbox configuration file for the current installation.
 // It does not check if the file exists.
-func (b *Box) InstalledUvboxConfigurationFilePath() (string, error) {
-	return filepath.Join(b.dedicatedConfigurationFolderPath(), CONFIGURATION_FILENAME), nil
+func (b *Box) InstalledUvboxConfigurationFilePath() string {
+	return filepath.Join(b.dedicatedConfigurationFolderPath(), CONFIGURATION_FILENAME)
 }
 
-func (b *Box) InstalledCertificatesBundleFilePath() (string, error) {
-	return filepath.Join(b.dedicatedConfigurationFolderPath(), CERTIFICATES_BUNDLE_FILENAME), nil
+// InstalledCertificatesBundleFilePath returns the bundle path without checking whether it exists.
+func (b *Box) InstalledCertificatesBundleFilePath() string {
+	return filepath.Join(b.dedicatedConfigurationFolderPath(), CERTIFICATES_BUNDLE_FILENAME)
 }
 
 // dedicatedConfigurationFolderPath returns the path to the configuration folder for the current installation.

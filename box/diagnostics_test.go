@@ -49,10 +49,7 @@ func TestLauncherDiagnosticsKeepEnvironmentPrivate(t *testing.T) {
 	}
 
 	// Logging must leave the child's environment intact.
-	env, err := b.commandsEnvironment()
-	if err != nil {
-		t.Fatal(err)
-	}
+	env := b.commandsEnvironment()
 	if !slices.Contains(env, index) || !slices.Contains(env, "APP_TOKEN=inherited-canary") {
 		t.Fatal("configured and inherited values should still reach the child")
 	}

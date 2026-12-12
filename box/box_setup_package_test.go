@@ -148,12 +148,7 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 		t.Fatalf("could not get installation path of package %s: %v", packageToInstall, err)
 	}
 
-	uvExecutable, err := box.InstalledUvExecutablePath()
-	if err != nil {
-		t.Fatalf("could not get installed uv executable path: %v", err)
-	}
-
-	cmd := exec.Command(uvExecutable, "pip", "freeze")
+	cmd := exec.Command(box.InstalledUvExecutablePath(), "pip", "freeze")
 	cmd.Dir = path
 	cmd.Env = []string{}
 

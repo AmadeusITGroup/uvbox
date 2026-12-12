@@ -194,11 +194,7 @@ func (b *Box) installCertificatesBundle() error {
 func (b *Box) uvInstalled() (bool, error) {
 	logger.Trace("Checking if uv is installed")
 
-	executable, err := b.InstalledUvExecutablePath()
-	if err != nil {
-		return false, err
-	}
-	_, err = os.Stat(executable)
+	_, err := os.Stat(b.InstalledUvExecutablePath())
 	if os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
@@ -211,12 +207,7 @@ func (b *Box) uvInstalled() (bool, error) {
 func (b *Box) uvboxConfigurationInstalled() (bool, error) {
 	logger.Trace("Checking if configuration file is installed")
 
-	configFile, err := b.InstalledUvboxConfigurationFilePath()
-	if err != nil {
-		return false, fmt.Errorf("error while getting configuration file path: %w", err)
-	}
-
-	_, err = os.Stat(configFile)
+	_, err := os.Stat(b.InstalledUvboxConfigurationFilePath())
 	if os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
@@ -229,12 +220,7 @@ func (b *Box) uvboxConfigurationInstalled() (bool, error) {
 func (b *Box) certificatesBundleInstalled() (bool, error) {
 	logger.Trace("Checking if certificates bundle file is installed")
 
-	bundleFile, err := b.InstalledCertificatesBundleFilePath()
-	if err != nil {
-		return false, fmt.Errorf("error while getting certificates bundle file path: %w", err)
-	}
-
-	_, err = os.Stat(bundleFile)
+	_, err := os.Stat(b.InstalledCertificatesBundleFilePath())
 	if os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
@@ -294,8 +280,7 @@ func (b *Box) symlinkUvExecutable() error {
 
 // installEmbeddedUvboxConfiguration extracts the embedded uvbox configuration file to the configuration folder
 func (b *Box) installEmbeddedUvboxConfiguration() error {
-	configFolder := b.dedicatedConfigurationFolderPath()
-	destination := filepath.Join(configFolder, CONFIGURATION_FILENAME)
+	destination := b.InstalledUvboxConfigurationFilePath()
 
 	if err := os.WriteFile(destination, embeddedConfigurationFile, 0644); err != nil {
 		return fmt.Errorf("error while writing %s: %w", destination, err)
@@ -305,8 +290,8 @@ func (b *Box) installEmbeddedUvboxConfiguration() error {
 }
 
 func (b *Box) installEmbeddedCertificatesBundle() error {
-	configFolder := b.dedicatedConfigurationFolderPath()
-	destination := filepath.Join(configFolder, CERTIFICATES_BUNDLE_FILENAME)
+	destination := b.InstalledCertificatesBundleFilePath()
+
 	if err := os.WriteFile(destination, embeddedCertificatesBundle, 0644); err != nil {
 		return fmt.Errorf("error while writing %s: %w", destination, err)
 	}
