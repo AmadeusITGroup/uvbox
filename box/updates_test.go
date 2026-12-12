@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 
 // An empty response simulates an outage. Count requests even on failure so
 // a successful fallback cannot hide an unnecessary network call.
-func versionServer(t *testing.T, response string, wantRequests int32) *httptest.Server {
+func responseServer(t *testing.T, response string, wantRequests int32) *httptest.Server {
 	t.Helper()
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -31,7 +32,7 @@ func versionServer(t *testing.T, response string, wantRequests int32) *httptest.
 	t.Cleanup(func() {
 		server.Close()
 		if got := requests.Load(); got != wantRequests {
-			t.Errorf("got %d version requests, want %d", got, wantRequests)
+			t.Errorf("got %d requests, want %d", got, wantRequests)
 		}
 	})
 	return server
@@ -112,7 +113,7 @@ func TestVersionForLaunch(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			server := versionServer(t, tc.response, tc.wantRequests)
+			server := responseServer(t, tc.response, tc.wantRequests)
 
 			var cfg Configuration
 			cfg.Package.Version = PackageVersionConfiguration{AutoUpdate: tc.autoUpdate, Static: tc.static}
@@ -153,8 +154,8 @@ func TestLauncherUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Share a real, isolated uv installation across commands. A failed manual
-	// lookup must leave the pinned version untouched.
+	// Download uv once. Each sequential subtest pins its own starting version
+	// so it can also run alone or after another case changed the installation.
 	home := t.TempDir()
 	const baseConfig = `[package]
 name = "cowsay"
@@ -167,67 +168,155 @@ auto-update = true
 		t.Fatal(err)
 	}
 	box := installedTestBox(t, home, cfg.ComputeIdentifier(), cfg.PackageName())
-	if err := box.InstallPackage("6.0", ""); err != nil {
-		t.Fatal(err)
-	}
 
 	for _, tc := range []struct {
-		name         string
-		args         []string
-		response     string
-		wantRequests int32
-		wantOutput   string
-		wantFailure  bool
+		name            string
+		startVersion    string
+		args            []string
+		response        string
+		constraintsDown bool
+
+		wantRequests   int32
+		wantOutput     string
+		wantDiagnostic string
+		wantFailure    bool
+		wantVersion    string
 	}{
 		// Local commands skip the lookup even when automatic updates are enabled.
 		{
-			name:       "local command",
-			args:       []string{"self", "path"},
-			wantOutput: "data folder:",
+			name:         "local command",
+			startVersion: "6.0",
+			args:         []string{"self", "path"},
+			wantOutput:   "data folder:",
+			wantVersion:  "6.0",
+		},
+
+		// Normal launches must run cowsay and leave the expected version installed.
+		{
+			name:         "automatic upgrade",
+			startVersion: "6.0",
+			args:         []string{"-t", "upgrade"},
+			response:     "6.1",
+			wantRequests: 1,
+			wantOutput:   "upgrade",
+			wantVersion:  "6.1",
 		},
 		{
-			name:         "automatic fallback",
-			args:         []string{"-t", "offline"},
+			name:         "automatic downgrade",
+			startVersion: "6.1",
+			args:         []string{"-t", "downgrade"},
+			response:     "6.0",
 			wantRequests: 1,
-			wantOutput:   "offline",
+			wantOutput:   "downgrade",
+			wantVersion:  "6.0",
+		},
+		{
+			name:           "automatic fallback",
+			startVersion:   "6.0",
+			args:           []string{"-t", "offline"},
+			wantRequests:   1,
+			wantOutput:     "offline",
+			wantDiagnostic: "Could not check version",
+			wantVersion:    "6.0",
+		},
+		{
+			name:            "automatic update with unavailable constraints",
+			startVersion:    "6.0",
+			constraintsDown: true,
+			args:            []string{"-t", "fallback"},
+			response:        "6.1",
+			wantRequests:    1,
+			wantOutput:      "fallback",
+			wantDiagnostic:  "Failed to update",
+			wantVersion:     "6.0",
+		},
+		{
+			name:           "automatic update with unavailable release",
+			startVersion:   "6.0",
+			args:           []string{"-t", "fallback"},
+			response:       "9999.0.0",
+			wantRequests:   1,
+			wantOutput:     "fallback",
+			wantDiagnostic: "Failed to update",
+			wantVersion:    "6.0",
 		},
 
 		// Manual updates require a usable version before invoking the installer.
 		{
-			name:         "failed manual lookup",
-			args:         []string{"self", "update"},
-			wantRequests: 1,
-			wantOutput:   "Could not check version",
-			wantFailure:  true,
+			name:           "failed manual lookup",
+			startVersion:   "6.0",
+			args:           []string{"self", "update"},
+			wantRequests:   1,
+			wantDiagnostic: "Could not check version",
+			wantFailure:    true,
+			wantVersion:    "6.0",
 		},
 		{
-			name:         "blank manual version",
-			args:         []string{"self", "update"},
-			response:     " \n",
-			wantRequests: 1,
-			wantOutput:   "dynamic version is empty",
-			wantFailure:  true,
+			name:           "blank manual version",
+			startVersion:   "6.0",
+			args:           []string{"self", "update"},
+			response:       " \n",
+			wantRequests:   1,
+			wantDiagnostic: "dynamic version is empty",
+			wantFailure:    true,
+			wantVersion:    "6.0",
 		},
 		{
 			name:         "manual update",
+			startVersion: "6.0",
 			args:         []string{"self", "update"},
 			response:     "6.1",
 			wantRequests: 1,
 			wantOutput:   "Updated from 6.0 to 6.1",
+			wantVersion:  "6.1",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := versionServer(t, tc.response, tc.wantRequests)
+			if err := box.InstallPackage(tc.startVersion, ""); err != nil {
+				t.Fatal(err)
+			}
+			assertInstalledVersion(t, box, tc.startVersion)
+
+			server := responseServer(t, tc.response, tc.wantRequests)
 			config := baseConfig + fmt.Sprintf("dynamic = %q", server.URL)
+
+			if tc.constraintsDown {
+				pins := responseServer(t, "", 1)
+				config += fmt.Sprintf("\n[package.constraints]\ndynamic = %q", pins.URL)
+			}
 
 			args := append([]string{"-test.run=^TestLauncherUpdates$", "--"}, tc.args...)
 			cmd := exec.Command(binary, args...)
 			cmd.Env = append(os.Environ(), "UVBOX_TEST_UPDATE_HOME="+home, "UVBOX_TEST_UPDATE_CONFIG="+config)
 
-			out, err := cmd.CombinedOutput()
-			if (err != nil) != tc.wantFailure || !strings.Contains(string(out), tc.wantOutput) {
-				t.Errorf("launcher returned %v, wanted %q in output:\n%s", err, tc.wantOutput, out)
+			// A warning on stderr alone does not prove that the app ran.
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			if (err != nil) != tc.wantFailure {
+				t.Fatalf("launcher returned %v, want failure %t: %s", err, tc.wantFailure, stderr.String())
 			}
+			if tc.wantOutput != "" && !strings.Contains(string(out), tc.wantOutput) {
+				t.Errorf("expected %q on stdout, got %s", tc.wantOutput, out)
+			}
+			if tc.wantDiagnostic != "" && !strings.Contains(stderr.String(), tc.wantDiagnostic) {
+				t.Errorf("expected %q on stderr, got %s", tc.wantDiagnostic, stderr.String())
+			}
+
+			// Confirm the actual installation after both successful and failed updates.
+			assertInstalledVersion(t, box, tc.wantVersion)
 		})
+	}
+}
+
+func assertInstalledVersion(t *testing.T, box *Box, want string) {
+	t.Helper()
+
+	got, err := box.InstalledPackageVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("installed version = %s, want %s", got, want)
 	}
 }

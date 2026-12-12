@@ -6,37 +6,21 @@ import (
 	"testing"
 )
 
-func hideStdoutAndStderr() {
-	hideStdout()
-	hideStderr()
-}
-
-func hideStdout() {
-	os.Stdout, _ = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-}
-
-func hideStderr() {
-	os.Stderr, _ = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-}
-
-func testDirectory(t *testing.T) string {
-	// Create temporary directory
-	folder, err := os.MkdirTemp("", "uvbox-test-")
-	if err != nil {
-		t.Fatalf("could not create temporary directory: %v", err)
-	}
-	return folder
-}
-
 func installedTextBoxWithDummyPackage(t *testing.T, homePath, identifier string) *Box {
+	t.Helper()
+
 	return installedTestBox(t, homePath, identifier, "myPackage")
 }
 
 func installedTextBoxDummy(t *testing.T, homePath string) *Box {
+	t.Helper()
+
 	return installedTestBox(t, homePath, "myIdentifier", "myPackage")
 }
 
 func installedTestBox(t *testing.T, homePath, identifier string, packageName string) *Box {
+	t.Helper()
+
 	box := GetBox(
 		identifier,
 		packageName,
@@ -53,8 +37,7 @@ func installedTestBox(t *testing.T, homePath, identifier string, packageName str
 }
 
 func TestCreateUvboxFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	installedTextBoxDummy(t, homePath)
 
@@ -67,8 +50,7 @@ func TestCreateUvboxFolder(t *testing.T) {
 }
 
 func TestCanTellIfNeedsInstall(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := GetBox("myIdentifier", "myPackage", []string{}, homePath)
 
@@ -80,8 +62,7 @@ func TestCanTellIfNeedsInstall(t *testing.T) {
 }
 
 func TestCanTellIfDoesNotNeedInstall(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -93,10 +74,7 @@ func TestCanTellIfDoesNotNeedInstall(t *testing.T) {
 }
 
 func TestCanInstallWithSpinner(t *testing.T) {
-	hideStdoutAndStderr()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := GetBox("myIdentifier", "myPackage", []string{}, homePath)
 
@@ -113,10 +91,7 @@ func TestCanInstallWithSpinner(t *testing.T) {
 }
 
 func TestCanUninstall(t *testing.T) {
-	hideStdoutAndStderr()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
 
@@ -145,10 +120,7 @@ func TestCanUninstall(t *testing.T) {
 }
 
 func TestCanUninstallWithoutPriorInstallWithoutCrash(t *testing.T) {
-	hideStdoutAndStderr()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := GetBox("myIdentifier", "myPackage", []string{}, homePath)
 
@@ -359,8 +331,7 @@ func TestFilterOutPythonEnvironmentVariablesHandlesEmptyValues(t *testing.T) {
 
 // Test commandsEnvironment filters inherited UV_* variables
 func TestCommandsEnvironmentFiltersInheritedUvVariables(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	// Set some UV_* environment variables that simulate a parent uvbox binary
 	// t.Setenv automatically restores the original value after the test
@@ -410,8 +381,7 @@ func TestCommandsEnvironmentFiltersInheritedUvVariables(t *testing.T) {
 
 // Test commandsEnvironment filters VIRTUAL_ENV and PYTHONPATH
 func TestCommandsEnvironmentFiltersVirtualEnvAndPythonpath(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	// Set VIRTUAL_ENV and PYTHONPATH that simulate a parent environment
 	// t.Setenv automatically restores the original value after the test
@@ -434,8 +404,7 @@ func TestCommandsEnvironmentFiltersVirtualEnvAndPythonpath(t *testing.T) {
 
 // Test commandsEnvironment preserves non-Python environment variables
 func TestCommandsEnvironmentPreservesNonPythonVariables(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	// Set some environment variables that should be preserved
 	// t.Setenv automatically restores the original value after the test
@@ -460,8 +429,7 @@ func TestCommandsEnvironmentPreservesNonPythonVariables(t *testing.T) {
 
 // Test commandsEnvironment includes box's UV extra environment variables
 func TestCommandsEnvironmentIncludesUvExtraEnviron(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	uvExtraEnviron := []string{
 		"UV_PYTHON=3.12",

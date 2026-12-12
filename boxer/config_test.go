@@ -9,84 +9,49 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-func testDirectory(t *testing.T) string {
-	folder, err := os.MkdirTemp("", "uvbox-boxer-test")
-	if err != nil {
-		t.Fatalf("could not create temporary directory: %v", err)
-	}
-	return folder
-}
-
-func testDirectoryWithFile(t *testing.T, filename string) (string, string) {
-	workingDirectory := testDirectory(t)
-
-	// Create file
-	filePath := filepath.Join(workingDirectory, filename)
-	if _, err := os.Create(filePath); err != nil {
-		_ = os.RemoveAll(workingDirectory)
-		t.Fatalf("could not write pyproject.toml file under test temporary directory at: %s", filePath)
-	}
-
-	return workingDirectory, filePath
-}
-
 func testDirectoryWithFileContent(t *testing.T, filename, content string) (string, string) {
-	workingDirectory, filePath := testDirectoryWithFile(t, filename)
+	t.Helper()
 
-	// Write file content
-	if err := os.WriteFile(filePath, []byte(content), 0700); err != nil {
-		t.Errorf("error while writing pyproject.toml file content at %s: %s", filePath, err)
+	dir := t.TempDir()
+	path := filepath.Join(dir, filename)
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatalf("write configuration: %v", err)
 	}
 
-	return workingDirectory, filePath
+	return dir, path
 }
 
 func testChildDirectoryWithFileContentInParent(t *testing.T, filename, content string) (string, string) {
-	// Parent
-	workingDirectory, filePath := testDirectoryWithFileContent(t, filename, content)
+	t.Helper()
 
-	// Create child directory
-	child := filepath.Join(workingDirectory, "child")
+	parent, filePath := testDirectoryWithFileContent(t, filename, content)
+	child := filepath.Join(parent, "child")
 	if err := os.Mkdir(child, 0700); err != nil {
-		t.Errorf("failed to create child test directoryat %s: %s", child, err)
+		t.Fatalf("create child directory: %v", err)
 	}
 
 	return child, filePath
 }
 
 func testCanDetectFileInDirectory(t *testing.T, filename string) {
-	workingDirectory, _ := testDirectoryWithFile(t, filename)
-	defer os.RemoveAll(workingDirectory)
+	t.Helper()
 
-	if foundPath, err := directoryOrParentsContainsFile(workingDirectory, filename); err != nil {
-		t.Errorf("error while checking if test working directory contains %s file: %s", filename, err)
-	} else if foundPath == "" {
-		t.Fatalf("directory is supposed to contain a %s file: %s", filename, workingDirectory)
+	dir, want := testDirectoryWithFileContent(t, filename, "")
+	if got, err := directoryOrParentsContainsFile(dir, filename); err != nil {
+		t.Fatal(err)
+	} else if got != want {
+		t.Fatalf("found %q, want %q", got, want)
 	}
 }
 
-func testCanDetectFileInParentDirectory(t *testing.T, fileName string) {
-	workingDirectory := testDirectory(t)
-	defer os.RemoveAll(workingDirectory)
+func testCanDetectFileInParentDirectory(t *testing.T, filename string) {
+	t.Helper()
 
-	childDirectory := filepath.Join(workingDirectory, "child")
-
-	// Create a child directory
-	if err := os.MkdirAll(childDirectory, 0700); err != nil {
-		t.Errorf("could not create child directory under test directory at %s: %s", childDirectory, err)
-	}
-
-	// Create file at parent directory
-	filePath := filepath.Join(workingDirectory, fileName)
-	if _, err := os.Create(filePath); err != nil {
-		t.Errorf("Error while creating %s under child directory at %s: %s", fileName, childDirectory, err)
-	}
-
-	// Test file is containing with a call with the child directory
-	if foundPath, err := directoryOrParentsContainsFile(childDirectory, fileName); err != nil {
-		t.Errorf("error while checking if test working directory contains %s file: %s", fileName, err)
-	} else if foundPath == "" {
-		t.Fatalf("directory, or its parents, are supposed to contain a %s file: %s", fileName, workingDirectory)
+	child, want := testChildDirectoryWithFileContentInParent(t, filename, "")
+	if got, err := directoryOrParentsContainsFile(child, filename); err != nil {
+		t.Fatal(err)
+	} else if got != want {
+		t.Fatalf("found %q, want %q", got, want)
 	}
 }
 
@@ -99,8 +64,9 @@ func TestCanDetectUvboxTomlInParentDirectories(t *testing.T) {
 }
 
 func testCanDetectFileMissingInDirectory(t *testing.T, filename string) {
-	workingDirectory := testDirectory(t)
-	defer os.RemoveAll(workingDirectory)
+	t.Helper()
+
+	workingDirectory := t.TempDir()
 
 	if foundPath, err := directoryOrParentsContainsFile(workingDirectory, filename); err != nil {
 		t.Errorf("error while checking if test working directory contains %s file: %s", filename, err)
@@ -142,8 +108,7 @@ func TestCanDetectIfPyprojectTomlMissesToolUvbox(t *testing.T) {
 		requires = ["setuptools>=61.0"]
 		build-backend = "setuptools.build_meta"
 	`
-	workingDirectory, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
+	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
 
 	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
 		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
@@ -172,8 +137,7 @@ func TestCanDetectIfPyprojectTomlContainsToolUvbox(t *testing.T) {
 		[tool.uvbox]
 		something = "ok"
 	`
-	workingDirectory, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
+	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
 
 	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
 		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
@@ -202,8 +166,7 @@ func TestCanDetectIfPyprojectTomlContainsToolUvboxWhenOnlyUvboxPackageName(t *te
 		[tool.uvbox.package]
 		name = "my-package"
 	`
-	workingDirectory, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
+	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
 
 	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
 		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
@@ -233,8 +196,7 @@ func TestCanReadConfigPackageFromPyprojectToml(t *testing.T) {
 		name = "my-package"
 		script = "my.script:run"
 	`
-	workingDirectory, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
+	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
 
 	// Parse tool.uvbox.package
 	configuration, err := loadConfigurationFromPyprojectToml(pyprojectFile)
@@ -292,8 +254,7 @@ func TestCanReadConfigPackageFromUvboxToml(t *testing.T) {
 	`
 
 	// Directory with test configuration file
-	workingDirectory, uvboxFile := testDirectoryWithFileContent(t, "uvbox.toml", content)
-	defer os.RemoveAll(workingDirectory)
+	_, uvboxFile := testDirectoryWithFileContent(t, "uvbox.toml", content)
 
 	// Parse uvbox.toml
 	configuration, err := loadConfigurationFromUvboxToml(uvboxFile)
@@ -302,6 +263,16 @@ func TestCanReadConfigPackageFromUvboxToml(t *testing.T) {
 	}
 
 	assertPackageNameAndScriptFromConfiguration(t, configuration, "my-package", "my.script:run")
+}
+
+// --config is process-wide. Restore it before another test looks for a file
+// in its own directory, even when the current test fails.
+func setConfigFlag(t *testing.T, path string) {
+	t.Helper()
+
+	original := Config
+	t.Cleanup(func() { Config = original })
+	Config = path
 }
 
 func TestCanLoadUvboxTomlFromCLIArgumentValue(t *testing.T) {
@@ -313,10 +284,9 @@ func TestCanLoadUvboxTomlFromCLIArgumentValue(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, uvboxFile := testDirectoryWithFileContent(t, "uvbox.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Simulate CLI configuration file argument
-	Config = uvboxFile
+	setConfigFlag(t, uvboxFile)
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
@@ -331,10 +301,9 @@ func TestCanLoadUvboxTomlFromWorkingDirectory(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "uvbox.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
@@ -349,10 +318,9 @@ func TestCanLoadUvboxTomlFromWorkingDirectoryParent(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testChildDirectoryWithFileContentInParent(t, "uvbox.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
@@ -382,10 +350,9 @@ func TestCanLoadPyprojectTomlFromCLIArgumentValue(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Simulate CLI configuration file argument
-	Config = pyprojectFile
+	setConfigFlag(t, pyprojectFile)
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package-from-pyproject", "my.script:run")
@@ -415,10 +382,9 @@ func TestCanLoadPyprojectTomlFromWorkingDirectory(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package-from-pyproject", "my.script:run")
@@ -448,10 +414,9 @@ func TestCanLoadPyprojectTomlFromWorkingDirectoryParent(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testChildDirectoryWithFileContentInParent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	// Confirm parsed configuration is valid
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package-from-pyproject", "my.script:run")
@@ -466,10 +431,9 @@ func TestSaveConfigurationToDirectory(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, filePath := testDirectoryWithFileContent(t, "test.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
-	// Disable CLI configuration file argument
-	Config = filePath
+	// Use a custom filename so loading depends on the CLI flag.
+	setConfigFlag(t, filePath)
 
 	// Save configuration
 	configuration, err := loadConfigurationFromEitherCLIArgumentOrDetectedFile(workingDirectory)
@@ -482,7 +446,7 @@ func TestSaveConfigurationToDirectory(t *testing.T) {
 	}
 
 	// Load it back
-	Config = filepath.Join(workingDirectory, "copy.toml")
+	setConfigFlag(t, filepath.Join(workingDirectory, "copy.toml"))
 	assertPackageNameAndScriptFromAutomaticallyFoundConfiguration(t, workingDirectory, "my-package", "my.script:run")
 }
 
@@ -513,10 +477,9 @@ func TestAppendUvPythonInstallMirror(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_PYTHON_INSTALL_MIRROR=https://mirror.com")
 }
@@ -549,10 +512,9 @@ func TestAppendUvDefaultIndexUnnamed(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_DEFAULT_INDEX=https://default.com")
 }
@@ -586,10 +548,9 @@ func TestAppendUvDefaultIndexNamed(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_DEFAULT_INDEX=default-index=https://default.com")
 }
@@ -622,10 +583,9 @@ func TestAppendUvIndexNamed(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=a-named-index=https://named.com")
 }
@@ -657,10 +617,9 @@ func TestAppendUvIndexUnNamed(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=https://unnamed.com")
 }
@@ -701,10 +660,9 @@ func TestAppendMultipleIndexesWithNamedDefault(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=https://unnamed.com")
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=named=https://named.com")
@@ -746,10 +704,9 @@ func TestAppendMultipleIndexesWithUnnamedDefault(t *testing.T) {
 
 	// Directory with test configuration file
 	workingDirectory, _ := testDirectoryWithFileContent(t, "pyproject.toml", content)
-	defer os.RemoveAll(workingDirectory)
 
 	// Disable CLI configuration file argument
-	Config = ""
+	setConfigFlag(t, "")
 
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=https://unnamed.com")
 	assertUvEnvironmentVariableInAutomaticallyFoundConfiguration(t, workingDirectory, "UV_INDEX=named=https://named.com")
@@ -795,10 +752,7 @@ func TestCertificateConfiguration(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.filename+"/"+tc.table, func(t *testing.T) {
 			// Select the input file just as the CLI does with --config.
-			originalConfig := Config
-			t.Cleanup(func() { Config = originalConfig })
-
-			Config = filepath.Join(t.TempDir(), tc.filename)
+			setConfigFlag(t, filepath.Join(t.TempDir(), tc.filename))
 			input := tc.table + "\npath = 'bundle.crt'\n"
 			if err := os.WriteFile(Config, []byte(input), 0600); err != nil {
 				t.Fatal(err)

@@ -5,18 +5,24 @@ import (
 	"testing"
 )
 
-func TestForwardArgumentsAndReturnCode(t *testing.T) {
-	hideStdout()
+// Run forwards the process arguments to the installed script.
+func setTestArgs(t *testing.T, args ...string) {
+	t.Helper()
 
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	original := os.Args
+	t.Cleanup(func() { os.Args = original })
+	os.Args = args
+}
+
+func TestForwardArgumentsAndReturnCode(t *testing.T) {
+	homePath := t.TempDir()
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
 	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
 	// cowsay --help returns code 0
-	os.Args = []string{"cowsay", "--help"}
+	setTestArgs(t, "cowsay", "--help")
 
 	expectedCode := 0
 	returnCode, err := box.Run("cowsay", "cowsay")
@@ -30,16 +36,13 @@ func TestForwardArgumentsAndReturnCode(t *testing.T) {
 }
 
 func TestCanRunInstalledPackageAndForwardReturnFailureCode(t *testing.T) {
-	hideStdoutAndStderr()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
 	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
-	os.Args = []string{"cowsay", "--bad-argument"}
+	setTestArgs(t, "cowsay", "--bad-argument")
 
 	expectedCode := 2
 	returnCode, err := box.Run("cowsay", "cowsay")
