@@ -105,7 +105,7 @@ func removeTemporaryDirectory(dir string) {
 	}
 }
 
-// run builds all selected targets from one temporary copy of the launcher source.
+// run resolves one configuration for all targets and stages the launcher in a temporary directory.
 func (b *builder) run() error {
 	if err := b.validateBuildInputs(); err != nil {
 		return err
@@ -135,11 +135,17 @@ func (b *builder) run() error {
 		return fmt.Errorf("failed to extract box repository: %w", err)
 	}
 
-	if err := b.insertFilesIntoBoxRepository(boxRepository); err != nil {
+	config, err := loadConfigurationFromCLIOrCurrentDirectory(b.options.configPath)
+	if err != nil {
+		err = fmt.Errorf("failed to load configuration: %w", err)
 		return fmt.Errorf("prepare box repository: %w", err)
 	}
 
-	if err := b.buildExecutableForEveryTarget(boxRepository); err != nil {
+	if err := b.insertFilesIntoBoxRepository(boxRepository, config); err != nil {
+		return fmt.Errorf("prepare box repository: %w", err)
+	}
+
+	if err := b.buildExecutableForEveryTarget(boxRepository, config); err != nil {
 		return err
 	}
 
@@ -149,18 +155,19 @@ func (b *builder) run() error {
 	return nil
 }
 
-// buildExecutableForEveryTarget builds each OS and architecture pair in turn
-// and stops at the first failure.
-func (b *builder) buildExecutableForEveryTarget(boxRepository string) error {
-	executableName, err := configurationScriptName(b.options.configPath)
+// buildExecutableForEveryTarget validates the package after staging and uses
+// the same script name for every OS and architecture pair.
+func (b *builder) buildExecutableForEveryTarget(boxRepository string, config Configuration) error {
+	pkg, err := config.ParsedPackageConfiguration()
 	if err != nil {
+		err = fmt.Errorf("could not load configuration package script name: %w", err)
 		return fmt.Errorf("could not get executable script name from configuration: %w", err)
 	}
 
 	archs := b.options.architectures()
 	for _, platform := range b.options.platforms() {
 		for _, arch := range archs {
-			if err := b.buildWithSpinner(boxRepository, platform, arch, executableName); err != nil {
+			if err := b.buildWithSpinner(boxRepository, platform, arch, pkg.Script); err != nil {
 				return fmt.Errorf("build %s/%s: %w", platform, arch, err)
 			}
 		}
