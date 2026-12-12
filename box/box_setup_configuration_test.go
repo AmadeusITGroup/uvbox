@@ -26,11 +26,7 @@ func TestInstallUvboxConfigurationFile(t *testing.T) {
 
 	box := installedTextBoxDummy(t, homePath)
 
-	// Check if uvbox configuration file exists
-	file, err := box.InstalledUvboxConfigurationFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed uvbox configuration file path: %v", err)
-	}
+	file := box.InstalledUvboxConfigurationFilePath()
 	if _, err := os.Stat(file); os.IsNotExist(err) {
 		t.Fatalf("expected uvbox configuration file %s to exist", file)
 	} else if err != nil {
@@ -39,20 +35,14 @@ func TestInstallUvboxConfigurationFile(t *testing.T) {
 }
 
 func TestInstalledUvboxConfigurationFileIsUnderConfigurationFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
-	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	home := filepath.Join(homePath, "user data")
+	box := GetBox("myIdentifier", "demo", nil, home)
 
-	file, err := box.InstalledUvboxConfigurationFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed uvbox configuration file path: %v", err)
-	}
-
-	expectedParent := filepath.Join(homePath, "uvbox", "myIdentifier", "configuration")
-	_, err = filepath.Rel(expectedParent, file)
-	if err != nil {
-		t.Fatalf("could not get relative path: %v", err)
+	want := filepath.Join(home, "uvbox", "myIdentifier", "configuration", "uvbox.toml")
+	if got := box.InstalledUvboxConfigurationFilePath(); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
@@ -62,11 +52,7 @@ func TestInstalledUvboxConfigurationFileHasSameContentHasEmbeddedOne(t *testing.
 
 	box := installedTextBoxDummy(t, homePath)
 
-	installedFile, err := box.InstalledUvboxConfigurationFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed uvbox configuration file path: %v", err)
-	}
-
+	installedFile := box.InstalledUvboxConfigurationFilePath()
 	content, err := os.ReadFile(installedFile)
 	if err != nil {
 		t.Fatalf("could not read file %s: %v", installedFile, err)
@@ -86,11 +72,7 @@ func TestInstallCertificatesFile(t *testing.T) {
 
 	box := installedTextBoxDummy(t, homePath)
 
-	// Check if uvbox configuration file exists
-	file, err := box.InstalledCertificatesBundleFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed certificates bundle file path: %v", err)
-	}
+	file := box.InstalledCertificatesBundleFilePath()
 	if _, err := os.Stat(file); os.IsNotExist(err) {
 		t.Fatalf("expected certificates bundle file %s to exist", file)
 	} else if err != nil {
@@ -99,20 +81,14 @@ func TestInstallCertificatesFile(t *testing.T) {
 }
 
 func TestInstalledCertificatesBundleFileIsUnderConfigurationFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
-	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	home := filepath.Join(homePath, "user data")
+	box := GetBox("myIdentifier", "demo", nil, home)
 
-	file, err := box.InstalledUvboxConfigurationFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed certificates bundle file path: %v", err)
-	}
-
-	expectedParent := filepath.Join(homePath, "uvbox", "myIdentifier", "configuration")
-	_, err = filepath.Rel(expectedParent, file)
-	if err != nil {
-		t.Fatalf("could not get relative path: %v", err)
+	want := filepath.Join(home, "uvbox", "myIdentifier", "configuration", "ca-bundle.crt")
+	if got := box.InstalledCertificatesBundleFilePath(); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
@@ -122,11 +98,7 @@ func TestInstalledCertificatesBundleFileHasSameContentHasEmbeddedOne(t *testing.
 
 	box := installedTextBoxDummy(t, homePath)
 
-	installedFile, err := box.InstalledCertificatesBundleFilePath()
-	if err != nil {
-		t.Fatalf("could not get installed uvbox configuration file path: %v", err)
-	}
-
+	installedFile := box.InstalledCertificatesBundleFilePath()
 	content, err := os.ReadFile(installedFile)
 	if err != nil {
 		t.Fatalf("could not read file %s: %v", installedFile, err)

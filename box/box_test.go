@@ -371,10 +371,7 @@ func TestCommandsEnvironmentFiltersInheritedUvVariables(t *testing.T) {
 	t.Setenv("UV_NO_CONFIG", "1")
 
 	box := GetBox("childIdentifier", "childPackage", []string{}, homePath)
-	env, err := box.commandsEnvironment()
-	if err != nil {
-		t.Fatalf("could not get commands environment: %v", err)
-	}
+	env := box.commandsEnvironment()
 
 	// Build a map for easy lookup
 	envMap := make(map[string]string)
@@ -422,10 +419,7 @@ func TestCommandsEnvironmentFiltersVirtualEnvAndPythonpath(t *testing.T) {
 	t.Setenv("PYTHONPATH", "/parent/lib:/parent/packages")
 
 	box := GetBox("childIdentifier", "childPackage", []string{}, homePath)
-	env, err := box.commandsEnvironment()
-	if err != nil {
-		t.Fatalf("could not get commands environment: %v", err)
-	}
+	env := box.commandsEnvironment()
 
 	// Verify VIRTUAL_ENV and PYTHONPATH are NOT present in the environment
 	for _, e := range env {
@@ -449,10 +443,7 @@ func TestCommandsEnvironmentPreservesNonPythonVariables(t *testing.T) {
 	t.Setenv("MY_CUSTOM_VAR", testValue)
 
 	box := GetBox("testIdentifier", "testPackage", []string{}, homePath)
-	env, err := box.commandsEnvironment()
-	if err != nil {
-		t.Fatalf("could not get commands environment: %v", err)
-	}
+	env := box.commandsEnvironment()
 
 	// Check that MY_CUSTOM_VAR is present
 	found := false
@@ -478,10 +469,7 @@ func TestCommandsEnvironmentIncludesUvExtraEnviron(t *testing.T) {
 	}
 
 	box := GetBox("testIdentifier", "testPackage", uvExtraEnviron, homePath)
-	env, err := box.commandsEnvironment()
-	if err != nil {
-		t.Fatalf("could not get commands environment: %v", err)
-	}
+	env := box.commandsEnvironment()
 
 	// Check that UV extra environ variables are present
 	foundPython := false

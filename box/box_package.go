@@ -227,13 +227,8 @@ func (b *Box) uvToolInstallPypi(packageVersion, constraintsFile string) error {
 }
 
 func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstallationLine string) error {
-	uv, err := b.InstalledUvExecutablePath()
-	if err != nil {
-		return fmt.Errorf("could not find uv executable: %w", err)
-	}
-
 	commandArgs := []string{
-		uv,
+		b.InstalledUvExecutablePath(),
 		"--quiet",
 		"tool",
 		"install",
@@ -250,13 +245,8 @@ func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstalla
 		commandArgs = append(commandArgs, "--constraints", constraintsFile)
 	}
 
-	env, err := b.commandsEnvironment()
-	if err != nil {
-		return fmt.Errorf("could not get uv environment variables: %w", err)
-	}
-
 	cmd := exec.Command(commandArgs[0], commandArgs[1:]...)
-	cmd.Env = env
+	cmd.Env = b.commandsEnvironment()
 	cmd.Stderr = os.Stderr
 	// Installer diagnostics must stay separate from the launched application's stdout.
 	if debugEnabled() || traceEnabled() {
@@ -264,7 +254,7 @@ func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstalla
 	}
 	logger.Trace("Running uv tool install")
 
-	err = cmd.Run()
+	err := cmd.Run()
 	if err != nil {
 		return fmt.Errorf("failed to run uv tool install: %w", err)
 	}
@@ -276,33 +266,23 @@ func (b *Box) uvToolInstallLine(packageVersion, constraintsFile, packageInstalla
 func (b *Box) uvToolUninstall() error {
 	logger.Debug("Uninstalling", logger.Args("package", b.PackageName))
 
-	uv, err := b.InstalledUvExecutablePath()
-	if err != nil {
-		return fmt.Errorf("could not find uv executable: %w", err)
-	}
-
 	commandArgs := []string{
-		uv,
+		b.InstalledUvExecutablePath(),
 		"--quiet",
 		"tool",
 		"uninstall",
 		b.PackageName,
 	}
 
-	env, err := b.commandsEnvironment()
-	if err != nil {
-		return fmt.Errorf("could not get uv environment variables: %w", err)
-	}
-
 	cmd := exec.Command(commandArgs[0], commandArgs[1:]...)
-	cmd.Env = env
+	cmd.Env = b.commandsEnvironment()
 	cmd.Stderr = os.Stderr
 	if debugEnabled() {
 		cmd.Stdout = os.Stderr
 	}
 	logger.Trace("Running", logger.Args("command", commandArgs))
 
-	err = cmd.Run()
+	err := cmd.Run()
 	if err != nil {
 		return fmt.Errorf("failed to run command %v: %w", commandArgs, err)
 	}
@@ -314,29 +294,19 @@ func (b *Box) uvToolUninstall() error {
 func (b *Box) uvCacheClean() error {
 	logger.Debug("Cleaning cache")
 
-	uv, err := b.InstalledUvExecutablePath()
-	if err != nil {
-		return fmt.Errorf("could not find uv executable: %w", err)
-	}
-
 	commandArgs := []string{
-		uv,
+		b.InstalledUvExecutablePath(),
 		"--quiet",
 		"cache",
 		"clean",
 	}
 
-	env, err := b.commandsEnvironment()
-	if err != nil {
-		return fmt.Errorf("could not get uv environment variables: %w", err)
-	}
-
 	cmd := exec.Command(commandArgs[0], commandArgs[1:]...)
-	cmd.Env = env
+	cmd.Env = b.commandsEnvironment()
 	cmd.Stderr = os.Stderr
 	logger.Trace("Running command", logger.Args("command", commandArgs))
 
-	err = cmd.Run()
+	err := cmd.Run()
 	if err != nil {
 		return fmt.Errorf("failed to run command %v: %w", commandArgs, err)
 	}
@@ -346,25 +316,15 @@ func (b *Box) uvCacheClean() error {
 }
 
 func (b *Box) uvToolList() (map[string]InstalledPackage, error) {
-	uv, err := b.InstalledUvExecutablePath()
-	if err != nil {
-		return map[string]InstalledPackage{}, fmt.Errorf("could not find uv executable: %w", err)
-	}
-
 	commandArgs := []string{
-		uv,
+		b.InstalledUvExecutablePath(),
 		"tool",
 		"list",
 		"--show-paths",
 	}
 
-	env, err := b.commandsEnvironment()
-	if err != nil {
-		return map[string]InstalledPackage{}, fmt.Errorf("could not get uv environment variables: %w", err)
-	}
-
 	cmd := exec.Command(commandArgs[0], commandArgs[1:]...)
-	cmd.Env = env
+	cmd.Env = b.commandsEnvironment()
 	logger.Trace("Running", logger.Args("command", commandArgs))
 
 	out, err := cmd.Output()

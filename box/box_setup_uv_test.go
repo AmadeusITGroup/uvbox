@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -62,11 +63,7 @@ func TestInstallUvBinaries(t *testing.T) {
 
 	box := installedTextBoxDummy(t, homePath)
 
-	// Check if uv binary exists
-	executable, err := box.InstalledUvExecutablePath()
-	if err != nil {
-		t.Fatalf("could not get installed uv executable path: %v", err)
-	}
+	executable := box.InstalledUvExecutablePath()
 	if _, err := os.Stat(executable); os.IsNotExist(err) {
 		t.Fatalf("expected uv binary %s to exist", executable)
 	} else if err != nil {
@@ -75,20 +72,19 @@ func TestInstallUvBinaries(t *testing.T) {
 }
 
 func TestUvExecutableIsUnderUvFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
-	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	home := filepath.Join(homePath, "user data")
+	box := GetBox("myIdentifier", "demo", nil, home)
 
-	executable, err := box.InstalledUvExecutablePath()
-	if err != nil {
-		t.Fatalf("could not get installed uv executable path: %v", err)
+	filename := "uv"
+	if runtime.GOOS == "windows" {
+		filename = "uv.exe"
 	}
 
-	expectedParent := filepath.Join(homePath, "uvbox", "myIdentifier", "uv")
-	_, err = filepath.Rel(expectedParent, executable)
-	if err != nil {
-		t.Fatalf("could not get relative path: %v", err)
+	want := filepath.Join(home, "uvbox", "myIdentifier", "uv", filename)
+	if got := box.InstalledUvExecutablePath(); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
@@ -98,12 +94,7 @@ func TestUvExecutableIsCallable(t *testing.T) {
 
 	box := installedTextBoxDummy(t, homePath)
 
-	executable, err := box.InstalledUvExecutablePath()
-	if err != nil {
-		t.Fatalf("could not get installed uv executable path: %v", err)
-	}
-
-	// Run uv
+	executable := box.InstalledUvExecutablePath()
 	out, err := exec.Command(executable, "--version").Output()
 	if err != nil {
 		t.Fatalf("could not run uv: %v", err)
