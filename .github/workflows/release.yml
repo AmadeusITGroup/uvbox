@@ -13,10 +13,6 @@ on:
           - patch
           - minor
           - major
-      publish_to_pypi:
-        description: "Publish to production PyPI in addition to the GitHub release."
-        type: boolean
-        default: true
 
 jobs:
   release:
@@ -140,7 +136,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: release
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pypi
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: pypi
