@@ -59,12 +59,13 @@ func buildGoflagsEnv(ldflags string) (string, error) {
 	return fmt.Sprintf("GOFLAGS='-ldflags=%s'", ldflags), nil
 }
 
-func goBuild(repository, buildName, platform, arch string) error {
+// goBuild compiles the launcher for the target. When installWheels is set,
+// the launcher installs the embedded wheels at runtime.
+func goBuild(repository, buildName, platform, arch string, installWheels bool) error {
 	var outbuf, errbuf strings.Builder
 
-	// Compilation flag
 	ldflags := "-s -w"
-	if len(WheelsToEmbed) > 0 {
+	if installWheels {
 		ldflags += " -X main.INSTALL_WHEELS=yes"
 	}
 
@@ -119,18 +120,17 @@ func checkBuiltExecutableExists(repository, buildName string) (string, error) {
 	return executable, nil
 }
 
-func compileExecutable(repository, buildName, platform, arch string) (string, error) {
-	// go generate command
+// compileExecutable prepares the files to embed, builds the launcher for the
+// target and returns the path to the resulting executable.
+func compileExecutable(repository, buildName, platform, arch string, installWheels bool) (string, error) {
 	if err := goGenerate(repository, platform, arch); err != nil {
 		return "", fmt.Errorf("failed to run go generate: %w", err)
 	}
 
-	// go build command
-	if err := goBuild(repository, buildName, platform, arch); err != nil {
+	if err := goBuild(repository, buildName, platform, arch, installWheels); err != nil {
 		return "", fmt.Errorf("failed to run go build: %w", err)
 	}
 
-	// Ensure build executable exists and is valid
 	executable, err := checkBuiltExecutableExists(repository, buildName)
 	if err != nil {
 		return "", fmt.Errorf("failed to find existing built executable after go build: %w", err)

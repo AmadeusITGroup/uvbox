@@ -211,22 +211,26 @@ func loadConfigurationFromFile(filePath string) (Configuration, error) {
 	}
 }
 
-func loadConfigurationFromEitherCLIArgumentOrDetectedFile(workingDirectory string) (Configuration, error) {
-	if Config != "" {
-		return loadConfigurationFromFile(Config)
+// loadConfigurationFromEitherCLIArgumentOrDetectedFile honors --config without
+// falling back on error. With no explicit path, it searches workingDirectory
+// and its parents for uvbox.toml before looking for pyproject.toml.
+func loadConfigurationFromEitherCLIArgumentOrDetectedFile(workingDirectory, configPath string) (Configuration, error) {
+	if configPath != "" {
+		return loadConfigurationFromFile(configPath)
 	} else {
 		return loadConfigurationFromDirectory(workingDirectory)
 	}
 }
 
-func loadConfigurationFromCLIOrCurrentDirectory() (Configuration, error) {
-	// Get current directory
+// loadConfigurationFromCLIOrCurrentDirectory starts discovery in the process's
+// working directory when configPath is empty.
+func loadConfigurationFromCLIOrCurrentDirectory(configPath string) (Configuration, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Configuration{}, fmt.Errorf("could not get working directory: %w", err)
 	}
 
-	return loadConfigurationFromEitherCLIArgumentOrDetectedFile(workingDirectory)
+	return loadConfigurationFromEitherCLIArgumentOrDetectedFile(workingDirectory, configPath)
 }
 
 func saveConfigurationToDirectory(configuration Configuration, directory, fileName string) error {
@@ -259,14 +263,13 @@ func (c Configuration) ParsedPackageConfiguration() (PackageConfiguration, error
 	return c.Package, nil
 }
 
-func configurationScriptName() (string, error) {
-	// Load configuration file
-	config, err := loadConfigurationFromCLIOrCurrentDirectory()
+// configurationScriptName validates the package and returns the launcher's name.
+func configurationScriptName(configPath string) (string, error) {
+	config, err := loadConfigurationFromCLIOrCurrentDirectory(configPath)
 	if err != nil {
 		return "", fmt.Errorf("could not load configuration: %w", err)
 	}
 
-	// Load package configuration with validated values
 	if packageConfiguration, err := config.ParsedPackageConfiguration(); err != nil {
 		return "", fmt.Errorf("could not load configuration package script name: %w", err)
 	} else {
@@ -274,9 +277,9 @@ func configurationScriptName() (string, error) {
 	}
 }
 
-func configurationCertificatesBundlePath() (string, error) {
-	// Load configuration file
-	config, err := loadConfigurationFromCLIOrCurrentDirectory()
+// configurationCertificatesBundlePath returns the CA bundle path or an empty string if unset.
+func configurationCertificatesBundlePath(configPath string) (string, error) {
+	config, err := loadConfigurationFromCLIOrCurrentDirectory(configPath)
 	if err != nil {
 		return "", fmt.Errorf("could not load configuration: %w", err)
 	}

@@ -89,13 +89,10 @@ func checkArchiveRoundTrip(t *testing.T, extension, source, want string) {
 }
 
 func TestArchiveExecutablePreservesPreviousBuild(t *testing.T) {
-	oldOutput := Output
-	t.Cleanup(func() { Output = oldOutput })
-
 	for _, platform := range []string{"windows", "linux"} {
 		t.Run(platform, func(t *testing.T) {
-			Output = t.TempDir()
-			destination, err := determineExecutableArchiveDestination("demo", platform, "amd64")
+			output := t.TempDir()
+			destination, err := determineExecutableArchiveDestination("demo", platform, "amd64", output)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +101,7 @@ func TestArchiveExecutablePreservesPreviousBuild(t *testing.T) {
 			}
 
 			// A failed rebuild must leave the last successful artifact in place.
-			_, err = archiveExecutable(filepath.Join(Output, "missing"), "demo", platform, "amd64")
+			_, err = archiveExecutable(filepath.Join(output, "missing"), "demo", platform, "amd64", output)
 			if !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("expected missing executable, got %v", err)
 			}

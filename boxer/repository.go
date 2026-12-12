@@ -17,9 +17,10 @@ func isConstraintsURL(source string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != ""
 }
 
-func insertFilesIntoBoxRepository(boxRepository string) error {
-	// Load configuration file
-	configuration, err := loadConfigurationFromCLIOrCurrentDirectory()
+// insertFilesIntoBoxRepository stages the configuration and local files
+// that Go embeds in the launcher for this build.
+func (b *builder) insertFilesIntoBoxRepository(boxRepository string) error {
+	configuration, err := loadConfigurationFromCLIOrCurrentDirectory(b.options.configPath)
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
 	}
@@ -48,17 +49,14 @@ func insertFilesIntoBoxRepository(boxRepository string) error {
 		return fmt.Errorf("failed to create wheels folder inside box repository: %w", err)
 	}
 
-	// Insert wheels
-	if len(WheelsToEmbed) > 0 {
-		for _, wheel := range WheelsToEmbed {
-			if _, err := copyFileToFolder(wheel, filepath.Base(wheel), wheelsFolderPath); err != nil {
-				return fmt.Errorf("failed to copy wheel file to box repository: %w", err)
-			}
+	for _, wheel := range b.wheels {
+		if _, err := copyFileToFolder(wheel, filepath.Base(wheel), wheelsFolderPath); err != nil {
+			return fmt.Errorf("failed to copy wheel file to box repository: %w", err)
 		}
 	}
 
 	// Get certificates bundle parameter from configuration file
-	userCertsBundlePath, err := configurationCertificatesBundlePath()
+	userCertsBundlePath, err := configurationCertificatesBundlePath(b.options.configPath)
 	if err != nil {
 		return fmt.Errorf("could not get configured user certificates bundle: %w", err)
 	}

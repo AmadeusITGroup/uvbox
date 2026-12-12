@@ -62,7 +62,8 @@ dynamic = %q
 
 			// Stage the launcher files as the builder would before compilation.
 			repo := t.TempDir()
-			err := insertFilesIntoBoxRepository(repo)
+			var b builder
+			err := b.insertFilesIntoBoxRepository(repo)
 
 			if tc.wantErr {
 				if err == nil {

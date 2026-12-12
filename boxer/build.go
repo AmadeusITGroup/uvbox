@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/pterm/pterm"
@@ -24,37 +27,76 @@ type CompilationConfiguration struct {
 	OutputDirectory string
 }
 
-func determineBuildsTargets() ([]string, []string) {
-	// Build platform list
-	platforms := []string{}
-	if !Darwin && !Linux && !Windows {
-		platforms = append(platforms, platformDarwin, platformLinux, platformWindows)
-	} else {
-		if Darwin {
-			platforms = append(platforms, platformDarwin)
-		}
-		if Linux {
-			platforms = append(platforms, platformLinux)
-		}
-		if Windows {
-			platforms = append(platforms, platformWindows)
+type builder struct {
+	options buildOptions
+	wheels  []string
+}
+
+// platforms returns the selected operating systems in build order, defaulting to all.
+func (o buildOptions) platforms() []string {
+	var platforms []string
+	if o.darwin {
+		platforms = append(platforms, platformDarwin)
+	}
+	if o.linux {
+		platforms = append(platforms, platformLinux)
+	}
+	if o.windows {
+		platforms = append(platforms, platformWindows)
+	}
+	if len(platforms) == 0 {
+		return []string{platformDarwin, platformLinux, platformWindows}
+	}
+	return platforms
+}
+
+// architectures returns the selected architectures or both if neither flag is set.
+func (o buildOptions) architectures() []string {
+	var archs []string
+	if o.amd64 {
+		archs = append(archs, archAMD64)
+	}
+	if o.arm64 {
+		archs = append(archs, archARM64)
+	}
+	if len(archs) == 0 {
+		return []string{archAMD64, archARM64}
+	}
+	return archs
+}
+
+// validateBuildInputs checks the prerequisites for the selected targets
+// before the build extracts the launcher source.
+func (b *builder) validateBuildInputs() error {
+	// An empty --output would resolve to the current directory.
+	if b.options.output == "" {
+		return errors.New("output directory is required")
+	}
+
+	if _, err := exec.LookPath("go"); err != nil {
+		return fmt.Errorf("go is required to build boxes: %w", err)
+	}
+
+	// Only Linux packages need nfpm. Check the resolved targets because
+	// omitting all OS flags includes Linux.
+	if b.options.nfpmConfig != "" && slices.Contains(b.options.platforms(), platformLinux) {
+		if _, err := exec.LookPath("nfpm"); err != nil {
+			return fmt.Errorf("nfpm is required to build Linux packages: %w", err)
 		}
 	}
 
-	// Build architecture list
-	archs := []string{}
-	if !Amd && !Arm {
-		archs = append(archs, archAMD64, archARM64)
-	} else {
-		if Amd {
-			archs = append(archs, archAMD64)
+	// Follow symlinks, but reject special files such as pipes that could
+	// block when the builder reads the wheel for embedding.
+	for _, wheel := range b.wheels {
+		info, err := os.Stat(wheel)
+		if err != nil {
+			return fmt.Errorf("check wheel %q: %w", wheel, err)
 		}
-		if Arm {
-			archs = append(archs, archARM64)
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("wheel %q must be a regular file", wheel)
 		}
 	}
-
-	return platforms, archs
+	return nil
 }
 
 func removeTemporaryDirectory(dir string) {
@@ -63,9 +105,14 @@ func removeTemporaryDirectory(dir string) {
 	}
 }
 
-func run() error {
+// run builds all selected targets from one temporary copy of the launcher source.
+func (b *builder) run() error {
+	if err := b.validateBuildInputs(); err != nil {
+		return err
+	}
+
 	// Display banner
-	if !NoBanner {
+	if !b.options.noBanner {
 		renderer := pterm.DefaultBigText.WithLetters(
 			putils.LettersFromStringWithStyle("UV", pterm.FgCyan.ToStyle()),
 			putils.LettersFromStringWithStyle("BOX", pterm.FgLightMagenta.ToStyle()))
@@ -88,31 +135,32 @@ func run() error {
 		return fmt.Errorf("failed to extract box repository: %w", err)
 	}
 
-	if err := insertFilesIntoBoxRepository(boxRepository); err != nil {
+	if err := b.insertFilesIntoBoxRepository(boxRepository); err != nil {
 		return fmt.Errorf("prepare box repository: %w", err)
 	}
 
-	// Compile for every target
-	platforms, archs := determineBuildsTargets()
-	if err := buildExecutableForEveryTarget(platforms, archs, boxRepository); err != nil {
+	if err := b.buildExecutableForEveryTarget(boxRepository); err != nil {
 		return err
 	}
 
 	// Display success message
-	pterm.Success.Println(pterm.Green("Available at: ") + pterm.Magenta(Output))
+	pterm.Success.Println(pterm.Green("Available at: ") + pterm.Magenta(b.options.output))
 
 	return nil
 }
 
-func buildExecutableForEveryTarget(platforms, archs []string, boxRepository string) error {
-	executableName, err := configurationScriptName()
+// buildExecutableForEveryTarget builds each OS and architecture pair in turn
+// and stops at the first failure.
+func (b *builder) buildExecutableForEveryTarget(boxRepository string) error {
+	executableName, err := configurationScriptName(b.options.configPath)
 	if err != nil {
 		return fmt.Errorf("could not get executable script name from configuration: %w", err)
 	}
 
-	for _, platform := range platforms {
+	archs := b.options.architectures()
+	for _, platform := range b.options.platforms() {
 		for _, arch := range archs {
-			if err := buildWithSpinner(boxRepository, platform, arch, executableName); err != nil {
+			if err := b.buildWithSpinner(boxRepository, platform, arch, executableName); err != nil {
 				return fmt.Errorf("build %s/%s: %w", platform, arch, err)
 			}
 		}
@@ -121,26 +169,23 @@ func buildExecutableForEveryTarget(platforms, archs []string, boxRepository stri
 	return nil
 }
 
-func compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch string) (string, bool, error) {
-	// Add .exe suffix to built executable name if windows
+// compileAndArchiveAndPackageExecutable returns the target's archive path
+// and reports whether it also produced Linux packages.
+func (b *builder) compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch string) (string, bool, error) {
 	buildName := determineBuildName(executableName, platform)
-
-	// Let's compile the executable
-	executable, err := compileExecutable(repository, buildName, platform, arch)
+	executable, err := compileExecutable(repository, buildName, platform, arch, len(b.wheels) > 0)
 	if err != nil {
 		return "", false, fmt.Errorf("failed to compile executable: %w", err)
 	}
 
-	// And then archive the built executable
-	archive, err := archiveExecutable(executable, executableName, platform, arch)
+	archive, err := archiveExecutable(executable, executableName, platform, arch, b.options.output)
 	if err != nil {
 		return "", false, err
 	}
 
-	// Package the executable
 	hasPackaged := false
-	if Nfpm != "" && platform == platformLinux {
-		if err = packageExecutable(executable, executableName, platform, arch); err != nil {
+	if b.options.nfpmConfig != "" && platform == platformLinux {
+		if err = b.packageExecutable(executable, executableName, platform, arch); err != nil {
 			return "", false, fmt.Errorf("failed to package executable: %w", err)
 		} else {
 			hasPackaged = true
@@ -150,15 +195,15 @@ func compileAndArchiveAndPackageExecutable(repository, executableName, platform,
 	return archive, hasPackaged, nil
 }
 
-func buildWithSpinner(repository, platform, arch, executableName string) error {
+// buildWithSpinner builds one target and reports the result even if the spinner cannot start.
+func (b *builder) buildWithSpinner(repository, platform, arch, executableName string) error {
 	spinnerMessage := " 📦 Building for " + platform + "/" + arch
 	spinner, spinnerErr := pterm.DefaultSpinner.Start(spinnerMessage)
 	if spinnerErr != nil {
 		logger.Warn("Failed to start spinner", logger.Args("error", spinnerErr))
 	}
 
-	// Compile the executable
-	archive, hasPackaged, err := compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch)
+	archive, hasPackaged, err := b.compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch)
 	if err != nil {
 		if spinnerErr == nil {
 			spinner.Fail()

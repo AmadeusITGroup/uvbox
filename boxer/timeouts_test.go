@@ -25,7 +25,8 @@ uv.download-timeout = "10m"
 
 			// Inspect the file that the builder embeds in the launcher.
 			repo := t.TempDir()
-			if err := insertFilesIntoBoxRepository(repo); err != nil {
+			var b builder
+			if err := b.insertFilesIntoBoxRepository(repo); err != nil {
 				t.Fatal(err)
 			}
 			cfg, err := loadConfigurationFromUvboxTOML(filepath.Join(repo, "uvbox.toml"))

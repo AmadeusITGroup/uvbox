@@ -9,28 +9,35 @@ import (
 
 func TestBuildCleansUpAfterConfigError(t *testing.T) {
 	dir := isolatedTempDir(t)
+	configPath := filepath.Join(dir, "uvbox.toml")
 
-	// A missing configuration fails after extraction, before invoking Go.
-	originalConfig, originalBanner := Config, NoBanner
-	t.Cleanup(func() { Config, NoBanner = originalConfig, originalBanner })
-	Config, NoBanner = filepath.Join(dir, "uvbox.toml"), true
-	if err := run(); err == nil || !strings.Contains(err.Error(), Config) {
-		t.Fatalf("expected an error for missing %s, got %v", Config, err)
+	b := builder{options: buildOptions{
+		configPath: configPath,
+		output:     "dist",
+		noBanner:   true,
+	}}
+
+	// Check that the build reached config loading after extraction. An earlier
+	// failure could leave dir empty without exercising cleanup.
+	if err := b.run(); err == nil || !strings.Contains(err.Error(), configPath) {
+		t.Fatalf("expected an error for missing %s, got %v", configPath, err)
 	}
+
 	assertEmptyDir(t, dir)
 }
 
 func TestNfpmCleansUpAfterConfigError(t *testing.T) {
 	dir := isolatedTempDir(t)
+	nfpmConfig := filepath.Join(dir, "nfpm.yaml")
+	b := builder{options: buildOptions{nfpmConfig: nfpmConfig}}
 
-	// Fail while staging the package, without requiring nfpm on PATH.
-	originalNfpm := Nfpm
-	t.Cleanup(func() { Nfpm = originalNfpm })
-	Nfpm = filepath.Join(dir, "nfpm.yaml")
-	err := packageWithNfpm("deb", "app", "app", "linux", "amd64")
-	if err == nil || !strings.Contains(err.Error(), Nfpm) {
-		t.Fatalf("expected an error for missing %s, got %v", Nfpm, err)
+	// Call the packaging step directly so the missing config triggers cleanup
+	// of the staging directory without requiring nfpm on PATH.
+	err := b.packageWithNfpm("deb", "app", "app", "linux", "amd64")
+	if err == nil || !strings.Contains(err.Error(), nfpmConfig) {
+		t.Fatalf("expected an error for missing %s, got %v", nfpmConfig, err)
 	}
+
 	assertEmptyDir(t, dir)
 }
 
