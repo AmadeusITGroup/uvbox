@@ -39,6 +39,7 @@ func (b *Box) NeedsInstall() (bool, error) {
 // InstallWithSpinner installs the box with a spinner showing progress to the user
 func (b *Box) InstallWithSpinner() error {
 	cfg := yacspin.Config{
+		Writer:    os.Stderr,
 		Frequency: 50 * time.Millisecond,
 		CharSet:   yacspin.CharSets[14],
 		// Message with wrench emoji
@@ -49,7 +50,7 @@ func (b *Box) InstallWithSpinner() error {
 
 	spinnerErr := spinner.Start()
 	if spinnerErr != nil {
-		fmt.Printf("Failed to start spinner: %v\n", spinnerErr)
+		fmt.Fprintf(os.Stderr, "Failed to start spinner: %v\n", spinnerErr)
 	}
 
 	err := b.Install()
@@ -57,14 +58,14 @@ func (b *Box) InstallWithSpinner() error {
 		spinner.StopFailMessage("Failed to set up environment")
 		spinnerErr = spinner.StopFail()
 		if spinnerErr != nil {
-			fmt.Printf("Failed to stop spinner: %v\n", spinnerErr)
+			fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 		}
 		return err
 	} else {
 		if spinnerErr == nil {
 			spinnerErr = spinner.Stop()
 			if spinnerErr != nil {
-				fmt.Printf("Failed to stop spinner: %v\n", spinnerErr)
+				fmt.Fprintf(os.Stderr, "Failed to stop spinner: %v\n", spinnerErr)
 			}
 		}
 	}
@@ -476,17 +477,13 @@ func (b *Box) determineUvDownloadUrl() (string, error) {
 }
 
 func downloadArchiveContent(client *http.Client, url string) ([]byte, error) {
-	resp, err := client.Get(url)
+	body, err := fetch(client, "uv archive", url)
 	if err != nil {
-		return []byte{}, fmt.Errorf("failed to perform get request: %w", err)
+		return nil, err
 	}
-	defer resp.Body.Close()
+	defer body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return []byte{}, fmt.Errorf("failed to download archive from %s: unexpected HTTP status %s", url, resp.Status)
-	}
-
-	content, err := io.ReadAll(resp.Body)
+	content, err := io.ReadAll(body)
 	if err != nil {
 		return content, fmt.Errorf("failed to read response content: %w", err)
 	}
@@ -500,14 +497,12 @@ func (b *Box) downloadUv() ([]byte, error) {
 		return []byte{}, fmt.Errorf("failed to determine uv download url: %w", err)
 	}
 
-	logger.Debug("Downloading UV", logger.Args("URL", url))
-
 	content, err := downloadArchiveContent(b.clients.archive, url)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to download uv: %w", err)
 	}
 
-	logger.Trace("Downloaded UV", logger.Args("URL", url, "Length", len(content)))
+	logger.Trace("Downloaded UV", logger.Args("Length", len(content)))
 
 	return content, nil
 }
