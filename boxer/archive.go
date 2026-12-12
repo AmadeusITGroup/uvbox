@@ -14,12 +14,12 @@ import (
 	"github.com/mholt/archives"
 )
 
-func outputFolderAbsolutePath() (string, error) {
-	// Get absolute path of output
-	output := filepath.Clean(Output)
+// outputFolderAbsolutePath resolves outputDir before tools run in a temporary directory.
+func outputFolderAbsolutePath(outputDir string) (string, error) {
+	output := filepath.Clean(outputDir)
 	output, err := filepath.Abs(output)
 	if err != nil {
-		return "", fmt.Errorf("resolve output directory %q: %w", Output, err)
+		return "", fmt.Errorf("resolve output directory %q: %w", outputDir, err)
 	}
 
 	return output, nil
@@ -61,8 +61,9 @@ func determineArchiveNameFromPlatform(executableName, platform, arch string) (st
 	return archiveName, nil
 }
 
-func determineExecutableArchiveDestination(executableName, platform, arch string) (string, error) {
-	output, err := outputFolderAbsolutePath()
+// determineExecutableArchiveDestination returns the absolute archive path for one target.
+func determineExecutableArchiveDestination(executableName, platform, arch, outputDir string) (string, error) {
+	output, err := outputFolderAbsolutePath(outputDir)
 	if err != nil {
 		return "", err
 	}
@@ -86,8 +87,10 @@ func createArchive(executable, destination, entryName string) error {
 	}
 }
 
-func archiveExecutable(builtExecutablePath, executableName, platform, arch string) (string, error) {
-	archiveDestination, err := determineExecutableArchiveDestination(executableName, platform, arch)
+// archiveExecutable writes a ZIP for Windows or a gzipped tarball for Linux
+// and macOS and returns the archive's path.
+func archiveExecutable(builtExecutablePath, executableName, platform, arch, outputDir string) (string, error) {
+	archiveDestination, err := determineExecutableArchiveDestination(executableName, platform, arch, outputDir)
 	if err != nil {
 		return "", err
 	}

@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-func setupNfpmConfigurationFiles(temporaryDirectory, executableName string) (string, error) {
-	// Copy the nfpm configuration file
-	file, err := copyFileToFolder(Nfpm, "nfpm.yaml", temporaryDirectory)
+// setupNfpmConfigurationFiles stages the pre-removal script alongside a copy
+// of the nfpm configuration and returns the copy's path.
+func setupNfpmConfigurationFiles(temporaryDirectory, executableName, nfpmConfig string) (string, error) {
+	file, err := copyFileToFolder(nfpmConfig, "nfpm.yaml", temporaryDirectory)
 	if err != nil {
 		return "", fmt.Errorf("failed to copy nfpm configuration file to temporary directory: %w", err)
 	}
 
-	// Insert pre-remove script
 	preRemoveScript := filepath.Join(temporaryDirectory, "pre_remove.sh")
 	preRemoveScriptContent := fmt.Sprintf("#!/bin/sh\n%s self remove\n", executableName)
 	if err := os.WriteFile(preRemoveScript, []byte(preRemoveScriptContent), 0755); err != nil {
@@ -50,29 +50,26 @@ func nfpmEnvironmentVariables(builtExecutablePath, executableName, platform, arc
 	)
 }
 
-func packageWithNfpm(packager, builtExecutablePath, executableName, platform, arch string) error {
-	// Create a temporary working directory
+// packageWithNfpm builds one package format in its own temporary working directory.
+func (b *builder) packageWithNfpm(packager, builtExecutablePath, executableName, platform, arch string) error {
 	temporaryDirectory, err := os.MkdirTemp("", "uvbox-nfpm-")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary directory for nfpm: %w", err)
 	}
 	defer removeTemporaryDirectory(temporaryDirectory)
 
-	// Generate nfpm configuration file properly set
-	nfpmConfig, err := setupNfpmConfigurationFiles(temporaryDirectory, executableName)
+	nfpmConfig, err := setupNfpmConfigurationFiles(temporaryDirectory, executableName, b.options.nfpmConfig)
 	if err != nil {
 		return fmt.Errorf("failed to setup nfpm configuration file: %w", err)
 	}
 
-	// Get the output directory
-	output, err := outputFolderAbsolutePath()
+	output, err := outputFolderAbsolutePath(b.options.output)
 	if err != nil {
 		return fmt.Errorf("failed to get output directory for nfpm: %w", err)
 	}
 
-	nfpmEnviron := nfpmEnvironmentVariables(builtExecutablePath, executableName, platform, arch, ReleaseVersion)
+	nfpmEnviron := nfpmEnvironmentVariables(builtExecutablePath, executableName, platform, arch, b.options.releaseVersion)
 
-	// Run nfpm
 	if err := nfpmPkg(nfpmConfig, output, packager, temporaryDirectory, nfpmEnviron); err != nil {
 		return fmt.Errorf("failed to run nfpm package command: %w", err)
 	}
@@ -80,28 +77,31 @@ func packageWithNfpm(packager, builtExecutablePath, executableName, platform, ar
 	return nil
 }
 
-func packageExecutableAsDeb(builtExecutablePath, executableName, platform, arch string) error {
-	if err := packageWithNfpm("deb", builtExecutablePath, executableName, platform, arch); err != nil {
+// packageExecutableAsDeb uses nfpm's Debian packager for the built launcher.
+func (b *builder) packageExecutableAsDeb(builtExecutablePath, executableName, platform, arch string) error {
+	if err := b.packageWithNfpm("deb", builtExecutablePath, executableName, platform, arch); err != nil {
 		return fmt.Errorf("failed to package executable as deb: %w", err)
 	}
 
 	return nil
 }
 
-func packageExecutableAsRpm(builtExecutablePath, executableName, platform, arch string) error {
-	if err := packageWithNfpm("rpm", builtExecutablePath, executableName, platform, arch); err != nil {
+// packageExecutableAsRpm uses nfpm's RPM packager for the built launcher.
+func (b *builder) packageExecutableAsRpm(builtExecutablePath, executableName, platform, arch string) error {
+	if err := b.packageWithNfpm("rpm", builtExecutablePath, executableName, platform, arch); err != nil {
 		return fmt.Errorf("failed to package executable as rpm: %w", err)
 	}
 
 	return nil
 }
 
-func packageExecutable(builtExecutablePath, executableName, platform, arch string) error {
-	if err := packageExecutableAsDeb(builtExecutablePath, executableName, platform, arch); err != nil {
+// packageExecutable builds the Debian package first and only attempts the RPM if it succeeds.
+func (b *builder) packageExecutable(builtExecutablePath, executableName, platform, arch string) error {
+	if err := b.packageExecutableAsDeb(builtExecutablePath, executableName, platform, arch); err != nil {
 		return fmt.Errorf("failed to package executable for debian: %w", err)
 	}
 
-	if err := packageExecutableAsRpm(builtExecutablePath, executableName, platform, arch); err != nil {
+	if err := b.packageExecutableAsRpm(builtExecutablePath, executableName, platform, arch); err != nil {
 		return fmt.Errorf("failed to package executable for rpm: %w", err)
 	}
 	return nil
