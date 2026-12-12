@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"os"
 	"os/exec"
@@ -8,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/adrg/xdg"
 )
 
 func TestCreateUvHomeFolder(t *testing.T) {
@@ -126,10 +129,11 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 	// Only the child gets the temporary installation path and CLI arguments.
 	const homeEnv = "UVBOX_TEST_SELF_UV_HOME"
 	if home := os.Getenv(homeEnv); home != "" {
-		box := GetBox("test", "demo", nil, home)
+		xdg.DataHome = home
+		embeddedConfigurationFile = []byte("[package]\nname = 'demo'\nscript = 'demo'")
 		os.Args = append([]string{"demo"}, flag.Args()...)
-		runHiddenCliAndExitIfCalled(box, Configuration{})
-		t.Fatal("self uv returned without exiting")
+		main()
+		return
 	}
 
 	testBinary, err := os.Executable()
@@ -139,7 +143,8 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 
 	// Both cases share one real uv installation. No Python package is needed.
 	home := t.TempDir()
-	installedTestBox(t, home, "test", "demo")
+	cfg := Configuration{Package: PackageConfiguration{Name: "demo", Script: "demo"}}
+	installedTestBox(t, home, cfg.ComputeIdentifier(), cfg.PackageName())
 
 	tests := []struct {
 		name     string
@@ -166,5 +171,15 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 				t.Fatalf("self uv %s exited with %d, want %d\n%s", tc.arg, got, tc.wantCode, output)
 			}
 		})
+	}
+}
+
+func TestMissingUvDirectoryReturnsError(t *testing.T) {
+	// WalkDir reports a missing root with a nil directory entry.
+	missing := filepath.Join(t.TempDir(), "missing")
+	err := symlinkExecutableAtRoot("uv", missing)
+
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a missing directory error, got %v", err)
 	}
 }
