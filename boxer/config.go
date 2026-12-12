@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,22 +110,28 @@ func loadPyprojectTOML(filePath string) (PyProjectConfiguration, error) {
 	return config, nil
 }
 
+// loadConfigurationFromPyprojectTOML reads a known pyproject file without probing its format.
 func loadConfigurationFromPyprojectTOML(filePath string) (Configuration, error) {
 	pyprojectConfiguration, err := loadPyprojectTOML(filePath)
 	if err != nil {
 		return Configuration{}, fmt.Errorf("could not load pyproject.toml file at %s: %w", filePath, err)
 	}
 
-	config, err := pyprojectConfiguration.Tool.UVBOXConfiguration.resolve()
+	return pyprojectConfiguration.resolve()
+}
+
+// resolve combines tool.uvbox settings with the indexes and mirror from tool.uv.
+func (p PyProjectConfiguration) resolve() (Configuration, error) {
+	config, err := p.Tool.UVBOXConfiguration.resolve()
 	if err != nil {
 		return Configuration{}, err
 	}
 
-	// If possible, we determine some environment variable from uv configurations
-	uvEnvironmentIndexLinesToAdd := computeConfigIndexUvEnvironmentFromToolUvIndexes(pyprojectConfiguration.Tool.UVConfiguration.Indexes)
-	uvEnvironmentPythonMirrorLinesToAdd := computeConfigPythonMirrorUvEnvironmentFromUvToolIndexes(pyprojectConfiguration.Tool.UVConfiguration)
-	config.Uv.Environment = append(config.Uv.Environment, uvEnvironmentIndexLinesToAdd...)
-	config.Uv.Environment = append(config.Uv.Environment, uvEnvironmentPythonMirrorLinesToAdd...)
+	// Keep explicit tool.uvbox environment entries first, then append the
+	// index and mirror settings the launcher passes to uv.
+	uv := p.Tool.UVConfiguration
+	config.Uv.Environment = append(config.Uv.Environment, computeConfigIndexUvEnvironmentFromToolUvIndexes(uv.Indexes)...)
+	config.Uv.Environment = append(config.Uv.Environment, computeConfigPythonMirrorUvEnvironmentFromUvToolIndexes(uv)...)
 
 	return config, nil
 }
@@ -190,25 +197,43 @@ func loadConfigurationFromDirectory(directory string) (Configuration, error) {
 	return config, fmt.Errorf("could not find a configuration starting from the directory '%s'", directory)
 }
 
+// loadConfigurationFromFile honors canonical filenames and probes custom
+// --config files for tool.uvbox using the same bytes as the final decode.
 func loadConfigurationFromFile(filePath string) (Configuration, error) {
-	name := filepath.Base(filePath)
-
-	// We may be able to determine configuration type from the filename
-	switch name {
+	switch filepath.Base(filePath) {
 	case "uvbox.toml":
 		return loadConfigurationFromUvboxTOML(filePath)
 	case "pyproject.toml":
 		return loadConfigurationFromPyprojectTOML(filePath)
 	}
 
-	// If it's a .toml containing tool.uvbox
-	if ok, err := tomlContainsToolUvbox(filePath); err != nil {
-		return Configuration{}, fmt.Errorf("check for tool.uvbox: %w", err)
-	} else if ok {
-		return loadConfigurationFromPyprojectTOML(filePath)
-	} else {
-		return loadConfigurationFromUvboxTOML(filePath)
+	// A custom filename gives no format hint. Decode it as a project first
+	// so invalid tool.uv settings are reported even when tool.uvbox is absent.
+	var project PyProjectConfiguration
+	var metadata toml.MetaData
+
+	data, err := os.ReadFile(filePath)
+	if err == nil {
+		metadata, err = toml.NewDecoder(bytes.NewReader(data)).Decode(&project)
 	}
+
+	if err != nil {
+		err = fmt.Errorf("could not decode pyproject.toml file located at %s: %w", filePath, err)
+		return Configuration{}, fmt.Errorf("check for tool.uvbox: %w", err)
+	}
+
+	if metadata.IsDefined("tool", "uvbox") {
+		return project.resolve()
+	}
+
+	// Standalone files store settings at the top level. Decode the same
+	// bytes so a file change cannot affect the result after format detection.
+	var input inputConfiguration
+	if err := toml.Unmarshal(data, &input); err != nil {
+		return Configuration{}, fmt.Errorf("could not decode uvbox.toml file located at %s: %w", filePath, err)
+	}
+
+	return input.resolve()
 }
 
 // loadConfigurationFromEitherCLIArgumentOrDetectedFile honors --config without
@@ -263,30 +288,6 @@ func (c Configuration) ParsedPackageConfiguration() (PackageConfiguration, error
 	return c.Package, nil
 }
 
-// configurationScriptName validates the package and returns the launcher's name.
-func configurationScriptName(configPath string) (string, error) {
-	config, err := loadConfigurationFromCLIOrCurrentDirectory(configPath)
-	if err != nil {
-		return "", fmt.Errorf("could not load configuration: %w", err)
-	}
-
-	if packageConfiguration, err := config.ParsedPackageConfiguration(); err != nil {
-		return "", fmt.Errorf("could not load configuration package script name: %w", err)
-	} else {
-		return packageConfiguration.Script, nil
-	}
-}
-
-// configurationCertificatesBundlePath returns the CA bundle path or an empty string if unset.
-func configurationCertificatesBundlePath(configPath string) (string, error) {
-	config, err := loadConfigurationFromCLIOrCurrentDirectory(configPath)
-	if err != nil {
-		return "", fmt.Errorf("could not load configuration: %w", err)
-	}
-
-	return config.Certs.Path, nil
-}
-
 func directoryOrParentsContainsFile(directory string, fileName string) (string, error) {
 	// Will use absolute paths of given directory to start and to be able to correctly iterate
 	startDirectory, err := filepath.Abs(directory)
@@ -327,14 +328,4 @@ func fileExists(fileName string) (bool, error) {
 	} else {
 		return true, nil
 	}
-}
-
-func tomlContainsToolUvbox(tomlFile string) (bool, error) {
-	config := PyProjectConfiguration{}
-	md, err := toml.DecodeFile(tomlFile, &config)
-	if err != nil {
-		return false, fmt.Errorf("could not decode pyproject.toml file located at %s: %w", tomlFile, err)
-	}
-
-	return md.IsDefined("tool", "uvbox"), nil
 }

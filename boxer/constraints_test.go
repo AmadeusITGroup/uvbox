@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestBuildConstraints checks how local files and URLs are staged for the launcher.
 func TestBuildConstraints(t *testing.T) {
 	// Relative paths are resolved from the directory where the build runs.
 	t.Chdir(t.TempDir())
@@ -52,18 +53,26 @@ func TestBuildConstraints(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			config := fmt.Sprintf(`[package.constraints]
+			input := fmt.Sprintf(`[package.constraints]
 static = %q
 dynamic = %q
 `, tc.static, tc.dynamic)
-			if err := os.WriteFile("uvbox.toml", []byte(config), 0600); err != nil {
+			if err := os.WriteFile("uvbox.toml", []byte(input), 0600); err != nil {
 				t.Fatal(err)
 			}
 
-			// Stage the launcher files as the builder would before compilation.
+			config, err := loadConfigurationFromCLIOrCurrentDirectory("")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Only the embedded copy may replace a local path with the packaged name.
 			repo := t.TempDir()
 			var b builder
-			err := b.insertFilesIntoBoxRepository(repo)
+			err = b.insertFilesIntoBoxRepository(repo, config)
+			if got := config.Package.Constraints.Static; got != tc.static {
+				t.Fatalf("resolved static path changed from %q to %q", tc.static, got)
+			}
 
 			if tc.wantErr {
 				if err == nil {

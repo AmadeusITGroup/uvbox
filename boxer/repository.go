@@ -17,16 +17,10 @@ func isConstraintsURL(source string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != ""
 }
 
-// insertFilesIntoBoxRepository stages the configuration and local files
-// that Go embeds in the launcher for this build.
-func (b *builder) insertFilesIntoBoxRepository(boxRepository string) error {
-	configuration, err := loadConfigurationFromCLIOrCurrentDirectory(b.options.configPath)
-	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
-	}
-
-	// Package local constraints so the target doesn't need the build machine's files.
-	constraints := &configuration.Package.Constraints
+// insertFilesIntoBoxRepository stages launcher inputs, rewriting local
+// constraint paths only in the configuration copy passed by value.
+func (b *builder) insertFilesIntoBoxRepository(boxRepository string, embedded Configuration) error {
+	constraints := &embedded.Package.Constraints
 	if constraints.Static == "" && constraints.Dynamic != "" && !isConstraintsURL(constraints.Dynamic) {
 		return fmt.Errorf("package.constraints.dynamic must be an HTTP(S) URL")
 	}
@@ -38,8 +32,7 @@ func (b *builder) insertFilesIntoBoxRepository(boxRepository string) error {
 		constraints.Static = name
 	}
 
-	// Save configuration file
-	if err := saveConfigurationToDirectory(configuration, boxRepository, "uvbox.toml"); err != nil {
+	if err := saveConfigurationToDirectory(embedded, boxRepository, "uvbox.toml"); err != nil {
 		return fmt.Errorf("failed to copy configuration file to box repository: %w", err)
 	}
 
@@ -55,16 +48,8 @@ func (b *builder) insertFilesIntoBoxRepository(boxRepository string) error {
 		}
 	}
 
-	// Get certificates bundle parameter from configuration file
-	userCertsBundlePath, err := configurationCertificatesBundlePath(b.options.configPath)
-	if err != nil {
-		return fmt.Errorf("could not get configured user certificates bundle: %w", err)
-	}
-
-	// Insert it if specified
-	if userCertsBundlePath != "" {
-		_, err = copyFileToFolder(userCertsBundlePath, "ca-bundle.crt", boxRepository)
-		if err != nil {
+	if path := embedded.Certs.Path; path != "" {
+		if _, err := copyFileToFolder(path, "ca-bundle.crt", boxRepository); err != nil {
 			return fmt.Errorf("failed to copy user certificates bundle to box repository: %w", err)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -91,87 +92,49 @@ func TestCanDetectPyprojectTOMLMissingInDirectory(t *testing.T) {
 	testCanDetectFileMissingInDirectory(t, "pyproject.toml")
 }
 
-func TestCanDetectIfPyprojectTOMLMissesToolUvbox(t *testing.T) {
-	content := `
-		[project]
-		name = "your_project_name"
-		version = "0.1.0"
-		description = "A short description of your project."
-		authors = [
-		    {name = "Your Name", email = "your.email@example.com"}
-		]
-		dependencies = [
-		    "package_name>=1.0",
-		]
+// TestLoadConfigurationFromCustomFile checks format detection for --config
+// paths whose names do not identify their configuration format.
+func TestLoadConfigurationFromCustomFile(t *testing.T) {
+	// The top-level package distinguishes standalone fallback from an empty tool.uvbox.
+	const input = `
+[package]
+name = "standalone"
+[project]
+name = "project"
+`
+	for _, tc := range []struct {
+		name        string
+		tool        string
+		wantPackage string
+	}{
+		{"no tool.uvbox", "", "standalone"},
+		{"explicit tool.uvbox", "[tool.uvbox]\nsomething = 'ok'", ""},
+		{"implicit tool.uvbox", "[tool.uvbox.package]\nname = 'nested'", "nested"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, path := testDirectoryWithFileContent(t, "custom.toml", input+tc.tool)
+			config, err := loadConfigurationFromFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-		[build-system]
-		requires = ["setuptools>=61.0"]
-		build-backend = "setuptools.build_meta"
-	`
-	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-
-	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
-		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
-	} else if ok {
-		t.Fatalf("tool.uvbox should not have been detected inside test toml file: %s", pyprojectFile)
+			if got := config.Package.Name; got != tc.wantPackage {
+				t.Fatalf("package name = %q, want %q", got, tc.wantPackage)
+			}
+		})
 	}
 }
 
-func TestCanDetectIfPyprojectTOMLContainsToolUvbox(t *testing.T) {
-	content := `
-		[project]
-		name = "your_project_name"
-		version = "0.1.0"
-		description = "A short description of your project."
-		authors = [
-		    {name = "Your Name", email = "your.email@example.com"}
-		]
-		dependencies = [
-		    "package_name>=1.0",
-		]
-
-		[build-system]
-		requires = ["setuptools>=61.0"]
-		build-backend = "setuptools.build_meta"
-
-		[tool.uvbox]
-		something = "ok"
-	`
-	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-
-	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
-		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
-	} else if !ok {
-		t.Fatalf("tool.uvbox should be detected inside test toml file: %s", pyprojectFile)
-	}
-}
-
-func TestCanDetectIfPyprojectTOMLContainsToolUvboxWhenOnlyUvboxPackageName(t *testing.T) {
-	content := `
-		[project]
-		name = "your_project_name"
-		version = "0.1.0"
-		description = "A short description of your project."
-		authors = [
-		    {name = "Your Name", email = "your.email@example.com"}
-		]
-		dependencies = [
-		    "package_name>=1.0",
-		]
-
-		[build-system]
-		requires = ["setuptools>=61.0"]
-		build-backend = "setuptools.build_meta"
-
-		[tool.uvbox.package]
-		name = "my-package"
-	`
-	_, pyprojectFile := testDirectoryWithFileContent(t, "pyproject.toml", content)
-
-	if ok, err := tomlContainsToolUvbox(pyprojectFile); err != nil {
-		t.Errorf("could not check if test toml file contains tool.uvbox: %s", err)
-	} else if !ok {
-		t.Fatalf("tool.uvbox should be detected inside test toml file: %s", pyprojectFile)
+// TestCustomFileRejectsInvalidToolUv guards the typed probe before standalone fallback.
+func TestCustomFileRejectsInvalidToolUv(t *testing.T) {
+	_, path := testDirectoryWithFileContent(t, "custom.toml", `
+package.name = "standalone"
+tool.uv.python-install-mirror = 42
+`)
+	_, err := loadConfigurationFromFile(path)
+	want := "check for tool.uvbox: could not decode pyproject.toml file located at " + path
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("expected a typed probe error for %s, got %v", path, err)
 	}
 }
 
@@ -675,6 +638,7 @@ func assertUvEnvironmentVariableInConfiguration(t *testing.T, configuration Conf
 	}
 }
 
+// TestCertificateConfiguration checks bundle staging for both certificate table spellings.
 func TestCertificateConfiguration(t *testing.T) {
 	// The builder resolves relative bundle paths from the build directory.
 	t.Chdir(t.TempDir())
@@ -705,10 +669,15 @@ func TestCertificateConfiguration(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			config, err := loadConfigurationFromCLIOrCurrentDirectory(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
 			// Stage the files that Go will embed in the launcher.
 			repo := t.TempDir()
-			b := builder{options: buildOptions{configPath: configPath}}
-			if err := b.insertFilesIntoBoxRepository(repo); err != nil {
+			var b builder
+			if err := b.insertFilesIntoBoxRepository(repo, config); err != nil {
 				t.Fatal(err)
 			}
 

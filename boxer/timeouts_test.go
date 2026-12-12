@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
+// TestBuildHTTPTimeouts checks that both formats preserve durations in the launcher.
 func TestBuildHTTPTimeouts(t *testing.T) {
-	// Both input formats must produce the same launcher configuration.
 	for _, filename := range []string{"uvbox.toml", "pyproject.toml"} {
 		t.Run(filename, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -23,12 +23,18 @@ uv.download-timeout = "10m"
 				t.Fatal(err)
 			}
 
-			// Inspect the file that the builder embeds in the launcher.
-			repo := t.TempDir()
-			var b builder
-			if err := b.insertFilesIntoBoxRepository(repo); err != nil {
+			config, err := loadConfigurationFromCLIOrCurrentDirectory("")
+			if err != nil {
 				t.Fatal(err)
 			}
+
+			repo := t.TempDir()
+			var b builder
+			if err := b.insertFilesIntoBoxRepository(repo, config); err != nil {
+				t.Fatal(err)
+			}
+
+			// Inspect the file that the builder embeds in the launcher.
 			cfg, err := loadConfigurationFromUvboxTOML(filepath.Join(repo, "uvbox.toml"))
 			if err != nil {
 				t.Fatal(err)
