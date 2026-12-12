@@ -1,56 +1,44 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"strings"
 	"testing"
 )
 
-// Run forwards the process arguments to the installed script.
-func setTestArgs(t *testing.T, args ...string) {
-	t.Helper()
-
-	original := os.Args
-	t.Cleanup(func() { os.Args = original })
-	os.Args = args
-}
-
 func TestForwardArgumentsAndReturnCode(t *testing.T) {
-	homePath := t.TempDir()
+	box := installedTestBoxWithPackage(t, t.TempDir(), "cowsay", "6.1", "")
 
-	packageToInstall := "cowsay"
-	packageVersion := "6.1"
-	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
-
-	// cowsay --help returns code 0
-	setTestArgs(t, "cowsay", "--help")
-
-	expectedCode := 0
-	returnCode, err := box.Run("cowsay", "cowsay")
-	if err != nil {
-		t.Fatalf("could not run package %s: %v", packageToInstall, err)
-	}
-
-	if returnCode != expectedCode {
-		t.Fatalf("expected exit code %d, got %d", expectedCode, returnCode)
+	// A usage error belongs to the application, not the launcher.
+	for _, tt := range []struct {
+		arg  string
+		want int
+	}{
+		{"--help", 0},
+		{"--bad-argument", 2},
+	} {
+		t.Run(tt.arg, func(t *testing.T) {
+			code, err := box.Run("cowsay", []string{tt.arg})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code != tt.want {
+				t.Errorf("exit code = %d, want %d", code, tt.want)
+			}
+		})
 	}
 }
 
-func TestCanRunInstalledPackageAndForwardReturnFailureCode(t *testing.T) {
-	homePath := t.TempDir()
+func TestRunMissingScript(t *testing.T) {
+	box := GetBox("test", "demo", nil, t.TempDir())
 
-	packageToInstall := "cowsay"
-	packageVersion := "6.1"
-	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
-
-	setTestArgs(t, "cowsay", "--bad-argument")
-
-	expectedCode := 2
-	returnCode, err := box.Run("cowsay", "cowsay")
-	if err != nil {
-		t.Fatalf("could not run package %s: %v", packageToInstall, err)
+	// No child started. Report the missing script without exposing its arguments.
+	code, err := box.Run("missing-script.exe", []string{"private-argument"})
+	if code != 1 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("got (%d, %v), want exit code 1 and a missing file error", code, err)
 	}
-
-	if returnCode != expectedCode {
-		t.Fatalf("expected exit code %d, got %d", expectedCode, returnCode)
+	if !strings.Contains(err.Error(), "missing-script") || strings.Contains(err.Error(), "private-argument") {
+		t.Errorf("unexpected launch error: %v", err)
 	}
 }
