@@ -3,7 +3,6 @@ package main
 //go:generate go run -tags "!rar" generate.go
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	_ "embed"
@@ -17,7 +16,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/AmadeusITGroup/uvbox/boxer/internal/targz"
+	"github.com/AmadeusITGroup/uvbox/boxer/internal/archive"
 	"github.com/charmbracelet/fang"
 	"github.com/mholt/archives"
 	"github.com/pterm/pterm"
@@ -767,7 +766,7 @@ func gzipFile(source, destination, entryName string) error {
 		return fmt.Errorf("could not touch destination archive %s: %w", destination, err)
 	}
 
-	writeErr := targz.Write(context.Background(), out, files)
+	writeErr := archive.WriteTarGz(context.Background(), out, files)
 	if err := errors.Join(writeErr, out.Close()); err != nil {
 		return fmt.Errorf("failed to archive %s into %s: %w", source, destination, err)
 	}
@@ -787,45 +786,11 @@ func zipFile(source, destination, entryName string) error {
 		return fmt.Errorf("failed to create target file: %w", err)
 	}
 
-	writeErr := writeZip(zipfile, source, entryName)
+	writeErr := archive.WriteZip(zipfile, source, entryName)
 	if err := errors.Join(writeErr, zipfile.Close()); err != nil {
 		return fmt.Errorf("write ZIP archive %s: %w", destination, err)
 	}
 	return nil
-}
-
-func writeZip(out io.Writer, source, entryName string) error {
-	// Open source file
-	file, err := os.Open(source)
-	if err != nil {
-		return fmt.Errorf("failed to open source file: %w", err)
-	}
-	defer file.Close()
-
-	// Get file information
-	info, err := file.Stat()
-	if err != nil {
-		return fmt.Errorf("failed to get file information: %w", err)
-	}
-
-	// Create file in archive
-	header, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return fmt.Errorf("failed to create file info header: %w", err)
-	}
-	header.Name = entryName
-	header.Method = zip.Deflate
-
-	archive := zip.NewWriter(out)
-	writer, err := archive.CreateHeader(header)
-	if err != nil {
-		return fmt.Errorf("failed to create file in archive: %w", err)
-	}
-
-	// Close flushes the ZIP directory. A successful copy alone does not
-	// guarantee that the archive reached the destination.
-	_, copyErr := io.Copy(writer, file)
-	return errors.Join(copyErr, archive.Close())
 }
 
 // extractGzipFolder extracts a tar.gz archive to a destination folder.

@@ -9,7 +9,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/AmadeusITGroup/uvbox/boxer/internal/targz"
+	"github.com/AmadeusITGroup/uvbox/boxer/internal/archive"
 	"github.com/mholt/archives"
 )
 
@@ -33,7 +33,7 @@ func archiveBoxRepository(destination string) error {
 		return fmt.Errorf("create box archive: %w", err)
 	}
 
-	writeErr := targz.Write(ctx, out, files)
+	writeErr := archive.WriteTarGz(ctx, out, files)
 	if err := errors.Join(writeErr, out.Close()); err != nil {
 		return fmt.Errorf("write box archive: %w", err)
 	}

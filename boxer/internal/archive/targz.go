@@ -1,4 +1,4 @@
-package targz
+package archive
 
 import (
 	"context"
@@ -8,9 +8,9 @@ import (
 	"github.com/mholt/archives"
 )
 
-// Write closes the gzip stream explicitly because CompressedArchive discards
+// WriteTarGz closes the gzip stream explicitly because CompressedArchive discards
 // errors from the final flush. The caller owns the underlying writer.
-func Write(ctx context.Context, out io.Writer, files []archives.FileInfo) error {
+func WriteTarGz(ctx context.Context, out io.Writer, files []archives.FileInfo) error {
 	gz, err := (archives.Gz{}).OpenWriter(out)
 	if err != nil {
 		return err
