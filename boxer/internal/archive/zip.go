@@ -12,18 +12,18 @@ import (
 func WriteZip(out io.Writer, source, entryName string) error {
 	file, err := os.Open(source)
 	if err != nil {
-		return fmt.Errorf("failed to open source file: %w", err)
+		return err
 	}
 	defer file.Close()
 
 	info, err := file.Stat()
 	if err != nil {
-		return fmt.Errorf("failed to get file information: %w", err)
+		return err
 	}
 
 	header, err := zip.FileInfoHeader(info)
 	if err != nil {
-		return fmt.Errorf("failed to create file info header: %w", err)
+		return fmt.Errorf("prepare ZIP entry %q: %w", entryName, err)
 	}
 	header.Name = entryName
 	header.Method = zip.Deflate
@@ -31,11 +31,22 @@ func WriteZip(out io.Writer, source, entryName string) error {
 	archive := zip.NewWriter(out)
 	writer, err := archive.CreateHeader(header)
 	if err != nil {
-		return fmt.Errorf("failed to create file in archive: %w", err)
+		return fmt.Errorf("create ZIP entry %q: %w", entryName, err)
 	}
 
 	// Close flushes the ZIP directory. A successful copy alone does not
 	// guarantee that the archive reached the destination.
 	_, copyErr := io.Copy(writer, file)
 	return errors.Join(copyErr, archive.Close())
+}
+
+// CreateZip archives a single file under entryName.
+func CreateZip(source, destination, entryName string) error {
+	err := writeFile(destination, func(out io.Writer) error {
+		return WriteZip(out, source, entryName)
+	})
+	if err != nil {
+		return fmt.Errorf("create ZIP archive %q: %w", destination, err)
+	}
+	return nil
 }

@@ -122,3 +122,17 @@ func TestWriteTarGzSourceFailure(t *testing.T) {
 		t.Fatalf("expected missing source, got %v", err)
 	}
 }
+
+func TestWriteTarGzRejectsTruncatedSource(t *testing.T) {
+	// The final entry shrinks after its size was recorded in the tar header.
+	path := filepath.Join(t.TempDir(), "source")
+	files := tarSource(t, path)
+	if err := os.Truncate(path, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	err := WriteTarGz(t.Context(), io.Discard, files)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("expected a short source error, got %v", err)
+	}
+}

@@ -292,8 +292,8 @@ func run() error {
 
 	// Compile for every target
 	platforms, archs := determineBuildsTargets()
-	if err = buildExecutableForEveryTarget(platforms, archs, boxRepository); err != nil {
-		return fmt.Errorf("failed to build for every target: %w", err)
+	if err := buildExecutableForEveryTarget(platforms, archs, boxRepository); err != nil {
+		return err
 	}
 
 	// Display success message
@@ -311,7 +311,7 @@ func buildExecutableForEveryTarget(platforms, archs []string, boxRepository stri
 	for _, platform := range platforms {
 		for _, arch := range archs {
 			if err := buildWithSpinner(boxRepository, platform, arch, executableName); err != nil {
-				return fmt.Errorf("failed to build for %s/%s: %w", platform, arch, err)
+				return fmt.Errorf("build %s/%s: %w", platform, arch, err)
 			}
 		}
 	}
@@ -434,7 +434,7 @@ func outputFolderAbsolutePath() (string, error) {
 	output := filepath.Clean(Output)
 	output, err := filepath.Abs(output)
 	if err != nil {
-		return "", fmt.Errorf("could not get absolute path of output folder: %w", err)
+		return "", fmt.Errorf("resolve output directory %q: %w", Output, err)
 	}
 
 	return output, nil
@@ -479,40 +479,26 @@ func determineArchiveNameFromPlatform(executableName, platform, arch string) (st
 func determineExecutableArchiveDestination(executableName, platform, arch string) (string, error) {
 	output, err := outputFolderAbsolutePath()
 	if err != nil {
-		return "", fmt.Errorf("could not get executable archive output folder path: %w", err)
+		return "", err
 	}
 
 	archiveName, err := determineArchiveNameFromPlatform(executableName, platform, arch)
 	if err != nil {
-		return "", fmt.Errorf("failed to determine executable archive name: %w", err)
+		return "", err
 	}
 
-	// Archive the executable to the destination with the correct method (determine with filename)
-	archiveDestination := filepath.Join(output, archiveName)
-	return archiveDestination, nil
+	return filepath.Join(output, archiveName), nil
 }
 
-func deleteFileIfExists(filePath string) error {
-	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("could not remove existing file %s: %w", filePath, err)
+func createArchive(executable, destination, entryName string) error {
+	switch {
+	case strings.HasSuffix(destination, ".zip"):
+		return archive.CreateZip(executable, destination, entryName)
+	case strings.HasSuffix(destination, ".tar.gz"):
+		return archive.CreateTarGz(context.Background(), executable, destination, entryName)
+	default:
+		return fmt.Errorf("unsupported archive extension for %q", destination)
 	}
-	return nil
-}
-
-func createFileArchiveWithFormatFromName(executable, archiveDestination, entryName string) error {
-	if strings.HasSuffix(archiveDestination, ".zip") {
-		if err := zipFile(executable, archiveDestination, entryName); err != nil {
-			return fmt.Errorf("failed to create executable zip archive: %w", err)
-		}
-	} else if strings.HasSuffix(archiveDestination, ".tar.gz") {
-		if err := gzipFile(executable, archiveDestination, entryName); err != nil {
-			return fmt.Errorf("failed to create executable gzip archive: %w", err)
-		}
-	} else {
-		return fmt.Errorf("could not determine archive file extension from: %s", archiveDestination)
-	}
-
-	return nil
 }
 
 func compileExecutable(repository, buildName, platform, arch string) (string, error) {
@@ -538,22 +524,14 @@ func compileExecutable(repository, buildName, platform, arch string) (string, er
 func archiveExecutable(builtExecutablePath, executableName, platform, arch string) (string, error) {
 	archiveDestination, err := determineExecutableArchiveDestination(executableName, platform, arch)
 	if err != nil {
-		return "", fmt.Errorf("failed to determine built executable archive destination path to create: %w", err)
+		return "", err
 	}
 
-	// Remove archive if it already exists
-	if err := deleteFileIfExists(archiveDestination); err != nil {
-		return "", fmt.Errorf("failed to try to delete if exists %s: %w", archiveDestination, err)
-	}
-
-	// Determine the correct entry name for the archive (e.g., "app" for Linux, "app.exe" for Windows)
-	// This ensures the file inside the archive has the correct name for the target platform,
-	// even if the actual file on disk has a different name (e.g., when cross-compiling from Windows)
+	// Use the target OS naming convention even when cross-compiling.
 	entryName := determineBuildName(executableName, platform)
 
-	// Use the correct method to archive the executable based on the archive extension
-	if err := createFileArchiveWithFormatFromName(builtExecutablePath, archiveDestination, entryName); err != nil {
-		return "", fmt.Errorf("failed to create executable archive: %w", err)
+	if err := createArchive(builtExecutablePath, archiveDestination, entryName); err != nil {
+		return "", err
 	}
 
 	return archiveDestination, nil
@@ -671,7 +649,7 @@ func compileAndArchiveAndPackageExecutable(repository, executableName, platform,
 	// And then archive the built executable
 	archive, err := archiveExecutable(executable, executableName, platform, arch)
 	if err != nil {
-		return "", false, fmt.Errorf("failed to archive built executable: %w", err)
+		return "", false, err
 	}
 
 	// Package the executable
@@ -698,9 +676,9 @@ func buildWithSpinner(repository, platform, arch, executableName string) error {
 	archive, hasPackaged, err := compileAndArchiveAndPackageExecutable(repository, executableName, platform, arch)
 	if err != nil {
 		if spinnerErr == nil {
-			spinner.Fail(err)
+			spinner.Fail()
 		}
-		return fmt.Errorf("failed to compile & archive executable: %w", err)
+		return err
 	}
 
 	target := strings.ToUpper(platform + "/" + arch)
@@ -734,7 +712,7 @@ func copyFileToFolder(source, name, destination string) (string, error) {
 }
 
 func extractBoxRepository(destination string) (string, error) {
-	err := extractGzipFolder(embeddedBoxRepository, destination)
+	err := extractArchive(embeddedBoxRepository, destination)
 	if err != nil {
 		return "", fmt.Errorf("failed to extract box repository: %w", err)
 	}
@@ -750,56 +728,10 @@ func extractBoxRepository(destination string) (string, error) {
 	return boxRepositoryPath, nil
 }
 
-func gzipFile(source, destination, entryName string) error {
-	parentFolder := filepath.Dir(destination)
-	if err := ensureDirectory(parentFolder); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", parentFolder, err)
-	}
-
-	files, err := archives.FilesFromDisk(context.Background(), nil, map[string]string{
-		source: entryName,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to prepare file %s for archiving: %w", source, err)
-	}
-
-	out, err := os.Create(destination)
-	if err != nil {
-		return fmt.Errorf("could not touch destination archive %s: %w", destination, err)
-	}
-
-	writeErr := archive.WriteTarGz(context.Background(), out, files)
-	if err := errors.Join(writeErr, out.Close()); err != nil {
-		return fmt.Errorf("failed to archive %s into %s: %w", source, destination, err)
-	}
-
-	return nil
-}
-
-func zipFile(source, destination, entryName string) error {
-	parentFolder := filepath.Dir(destination)
-	if err := ensureDirectory(parentFolder); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", parentFolder, err)
-	}
-
-	// Create target file
-	zipfile, err := os.Create(destination)
-	if err != nil {
-		return fmt.Errorf("failed to create target file: %w", err)
-	}
-
-	writeErr := archive.WriteZip(zipfile, source, entryName)
-	if err := errors.Join(writeErr, zipfile.Close()); err != nil {
-		return fmt.Errorf("write ZIP archive %s: %w", destination, err)
-	}
-	return nil
-}
-
-// extractGzipFolder extracts a tar.gz archive to a destination folder.
-// It uses mholt/archives which auto-detects the archive format from the content.
-func extractGzipFolder(gzipFile []byte, destination string) error {
+// extractArchive detects the archive format from the data and extracts its entries.
+func extractArchive(data []byte, destination string) error {
 	ctx := context.Background()
-	reader := bytes.NewReader(gzipFile)
+	reader := bytes.NewReader(data)
 
 	// Auto-detect archive format (tar.gz, etc.) by peeking at the stream header
 	format, stream, err := archives.Identify(ctx, "", reader)
@@ -881,18 +813,5 @@ func extractGzipFolder(gzipFile []byte, destination string) error {
 		return fmt.Errorf("failed to extract archive: %w", err)
 	}
 
-	return nil
-}
-
-func ensureDirectory(destination string) error {
-	// Check destination is not an existing file
-	destinationInfo, err := os.Stat(destination)
-	if err == nil && !destinationInfo.IsDir() {
-		return fmt.Errorf("destination %s is not a directory", destination)
-	}
-
-	if err := os.MkdirAll(destination, 0755); err != nil {
-		return fmt.Errorf("failed to create directory %s: %w", destination, err)
-	}
 	return nil
 }
