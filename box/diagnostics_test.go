@@ -30,8 +30,25 @@ func captureTrace(t *testing.T) *bytes.Buffer {
 func TestLauncherDiagnosticsKeepEnvironmentPrivate(t *testing.T) {
 	log := captureTrace(t)
 	t.Setenv("APP_TOKEN", "inherited-canary")
-	const index = "UV_INDEX_URL=https://name:configured-canary@example.invalid"
-	b := GetBox("test", "demo", []string{index}, t.TempDir())
+	const index = "UV_INDEX_URL=https://name:configured-canary@example.invalid?key=value"
+	extra := []string{
+		index,
+		"UV_NATIVE_TLS=true",
+		"malformed-canary",
+		"=empty-name-canary",
+		"https://name:url-canary@example.invalid?key=value",
+	}
+	b := GetBox("test", "demo", extra, t.TempDir())
+
+	// Show configured names only. A malformed entry could itself be a secret.
+	if !strings.Contains(log.String(), "[UV_INDEX_URL UV_NATIVE_TLS]") {
+		t.Error("expected the configured variable names in order")
+	}
+	if strings.Contains(log.String(), "APP_TOKEN") || strings.Contains(log.String(), "canary") {
+		t.Error("logged an inherited name, a value or a malformed entry")
+	}
+
+	// Logging must leave the child's environment intact.
 	env, err := b.commandsEnvironment()
 	if err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 )
@@ -57,8 +58,31 @@ func newBox(identifier, packageName string, uvExtraEnviron []string, homePath st
 		UvVersion:                    "",
 	}
 
-	logger.Debug("Configured box", logger.Args("package", packageName, "extraUVVariables", len(uvExtraEnviron)))
+	logger.Debug("Configured box", logger.Args(
+		"package", packageName,
+		"extraUVVariables", environmentNames(uvExtraEnviron),
+	))
 	return box
+}
+
+// Only conventional variable names are eligible for logging. This filter
+// leaves the environment passed to child processes unchanged.
+var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func environmentNames(entries []string) []string {
+	names := make([]string, 0, len(entries))
+
+	for _, entry := range entries {
+		// Split NAME=VALUE at the first "=" and discard the entire value.
+		name, _, ok := strings.Cut(entry, "=")
+
+		// A misplaced URL can contain credentials before its first "=".
+		if ok && environmentName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+
+	return names
 }
 
 // SetCertificatesBundlePath set the certificates ca bundle that will be used for SSL_CERT_FILE and REQUESTS_CA_BUNDLE environment variables
