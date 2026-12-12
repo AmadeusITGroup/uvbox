@@ -1,17 +1,17 @@
 package main
 
 import (
-	"log"
+	"io"
 	"net/http"
-	"os"
+	"net/http/httptest"
 	"os/exec"
 	"strings"
 	"testing"
-
-	"github.com/h2non/gock"
 )
 
 func installedTextBoxWithPackage(t *testing.T, homePath, packageName, packageVersion, packageConstraintsUrl string) *Box {
+	t.Helper()
+
 	box := GetBox("myIdentifier", packageName, []string{}, homePath)
 
 	err := box.Install()
@@ -21,17 +21,15 @@ func installedTextBoxWithPackage(t *testing.T, homePath, packageName, packageVer
 
 	err = box.InstallPackage(packageVersion, packageConstraintsUrl)
 	if err != nil {
-		t.Fatalf("Error while installing package ''%s==%s' with constraints url '%s'", packageName, packageVersion, packageConstraintsUrl)
+		t.Fatalf("install %s==%s: %v", packageName, packageVersion, err)
 	}
 
 	return box
 }
 
 func TestCanInstallPackageWithSpinner(t *testing.T) {
-	hideStdout()
+	homePath := t.TempDir()
 
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
 	box := installedTestBox(t, homePath, "myIdentifier", "cowsay")
 
 	packageVersion := "6.1"
@@ -49,10 +47,7 @@ func TestCanInstallPackageWithSpinner(t *testing.T) {
 }
 
 func TestCanUpdatePackageWithSpinner(t *testing.T) {
-	hideStdoutAndStderr()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	packageToInstall := "cowsay"
 	initialPackageVersion := "6.0"
@@ -75,8 +70,7 @@ func TestCanUpdatePackageWithSpinner(t *testing.T) {
 }
 
 func TestCanInstallPackage(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
@@ -91,8 +85,8 @@ func TestCanInstallPackage(t *testing.T) {
 }
 
 func TestCanDetectNotInstalledPackage(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
+
 	box := installedTestBox(t, homePath, "myIdentifier", "cowsay")
 
 	if yes, err := box.IsPackageInstalled(); err != nil {
@@ -103,8 +97,7 @@ func TestCanDetectNotInstalledPackage(t *testing.T) {
 }
 
 func TestCanDetectInstalledPackageVersion(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
@@ -122,26 +115,16 @@ func TestCanDetectInstalledPackageVersion(t *testing.T) {
 }
 
 func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
-	defer gock.Off()
-	defer gock.DisableNetworking()
-	defer gock.DisableNetworkingFilters()
-
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	// Serve constraints only to this box. The uv download uses its usual client.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := io.WriteString(w, "packaging==24.0\ncowsay==6.1"); err != nil {
+			t.Errorf("serve constraints: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
 
 	packageToInstall := "pytest"
-	packageVersion := "8.3.3"
-
-	gock.EnableNetworking()
-	gock.NetworkingFilter(func(req *http.Request) bool {
-		return req.URL.Host != "fakeconstraints.example"
-	})
-	gock.New("http://fakeconstraints.example").
-		Get("/constraints.txt").
-		Reply(200).
-		BodyString("packaging==24.0\ncowsay==6.1")
-
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "http://fakeconstraints.example/constraints.txt")
+	box := installedTextBoxWithPackage(t, t.TempDir(), packageToInstall, "8.3.3", server.URL+"/constraints.txt")
 
 	path, err := box.InstalledPackagePath()
 	if err != nil {
@@ -167,25 +150,23 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 	}
 	expectedFreeze := "packaging==24.0"
 	if !strings.Contains(string(out), expectedFreeze) {
-		log.Fatalf("expected package %s to be installed, freeze list: %s", expectedFreeze, string(out))
-		logger.Fatal("expected package to be installed with correct dependency version", logger.Args("package", packageToInstall, "expected freeze", expectedFreeze, "current freeze", string(out)))
+		t.Fatalf("expected %s in pip freeze output:\n%s", expectedFreeze, out)
 	}
 }
 
 func TestCanDetectNotInstalledPackageVersion(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
+
 	box := installedTextBoxDummy(t, homePath)
 
 	_, err := box.InstalledPackageVersion()
 	if err == nil {
-		logger.Fatal("expected error when checking version of package %s", logger.Args("package", box.PackageName))
+		t.Fatalf("expected an error checking the version of %s", box.PackageName)
 	}
 }
 
 func TestCanInstallPackageWithoutSpecifyingVersion(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	packageVersion := ""
 	expectedInstalledVersion := "6.1"
@@ -193,8 +174,10 @@ func TestCanInstallPackageWithoutSpecifyingVersion(t *testing.T) {
 
 	installedVersion, err := box.InstalledPackageVersion()
 	if err != nil {
-		logger.Fatal("could not get installed version of package", logger.Args("package", box.PackageName))
-	} else if installedVersion != expectedInstalledVersion {
-		logger.Fatal("expected package to be installed with latest version", logger.Args("package", box.PackageName, "expected version", expectedInstalledVersion, "installed version", installedVersion))
+		t.Fatalf("get installed version of %s: %v", box.PackageName, err)
+	}
+
+	if installedVersion != expectedInstalledVersion {
+		t.Fatalf("%s version = %s, want %s", box.PackageName, installedVersion, expectedInstalledVersion)
 	}
 }

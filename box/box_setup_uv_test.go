@@ -10,8 +10,7 @@ import (
 )
 
 func TestCreateUvHomeFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
 
@@ -24,8 +23,7 @@ func TestCreateUvHomeFolder(t *testing.T) {
 }
 
 func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -57,8 +55,7 @@ func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
 }
 
 func TestInstallUvBinaries(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -75,8 +72,7 @@ func TestInstallUvBinaries(t *testing.T) {
 }
 
 func TestUvExecutableIsUnderUvFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
 
@@ -93,8 +89,7 @@ func TestUvExecutableIsUnderUvFolder(t *testing.T) {
 }
 
 func TestUvExecutableIsCallable(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -114,27 +109,23 @@ func TestUvExecutableIsCallable(t *testing.T) {
 }
 
 func TestCanCleanUvCache(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
 
 	cachePath := box.uvCacheDirPath()
-	if _, err := os.Stat(cachePath); os.IsNotExist(err) {
-		logger.Fatal("expected cache folder to exists after package installation", logger.Args("package", box.PackageName, "path", cachePath))
-	} else if err != nil {
-		logger.Fatal("could not check if cache folder exists", logger.Args("package", box.PackageName, "path", cachePath, "error", err))
+	if _, err := os.Stat(cachePath); err != nil {
+		t.Fatalf("expected cache after installing %s: %v", box.PackageName, err)
 	}
 
-	err := box.CleanCache()
-	if err != nil {
-		logger.Fatal("could not clear cache", logger.Args("package", box.PackageName, "error", err))
+	if err := box.CleanCache(); err != nil {
+		t.Fatalf("clear cache for %s: %v", box.PackageName, err)
 	}
 
-	if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
-		logger.Fatal("expected cache folder to be removed after cleaning", logger.Args("package", box.PackageName, "path", cachePath))
-	} else if err != nil && !os.IsNotExist(err) {
-		logger.Fatal("could not check if cache folder exists", logger.Args("package", box.PackageName, "path", cachePath, "error", err))
+	if _, err := os.Stat(cachePath); err == nil {
+		t.Fatalf("expected cache folder %s to be removed", cachePath)
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("check cache after cleanup: %v", err)
 	}
 }
 

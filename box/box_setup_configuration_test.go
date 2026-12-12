@@ -7,8 +7,7 @@ import (
 )
 
 func TestCreateConfigurationFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
 
@@ -21,8 +20,7 @@ func TestCreateConfigurationFolder(t *testing.T) {
 }
 
 func TestInstallUvboxConfigurationFile(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -39,8 +37,7 @@ func TestInstallUvboxConfigurationFile(t *testing.T) {
 }
 
 func TestInstalledUvboxConfigurationFileIsUnderConfigurationFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
 
@@ -57,8 +54,7 @@ func TestInstalledUvboxConfigurationFileIsUnderConfigurationFolder(t *testing.T)
 }
 
 func TestInstalledUvboxConfigurationFileHasSameContentHasEmbeddedOne(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -81,8 +77,7 @@ func TestInstalledUvboxConfigurationFileHasSameContentHasEmbeddedOne(t *testing.
 }
 
 func TestInstallCertificatesFile(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
@@ -99,8 +94,7 @@ func TestInstallCertificatesFile(t *testing.T) {
 }
 
 func TestInstalledCertificatesBundleFileIsUnderConfigurationFolder(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
 
@@ -117,8 +111,7 @@ func TestInstalledCertificatesBundleFileIsUnderConfigurationFolder(t *testing.T)
 }
 
 func TestInstalledCertificatesBundleFileHasSameContentHasEmbeddedOne(t *testing.T) {
-	homePath := testDirectory(t)
-	defer os.RemoveAll(homePath)
+	homePath := t.TempDir()
 
 	box := installedTextBoxDummy(t, homePath)
 
