@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"maps"
+	"os"
 	"testing"
 )
 
@@ -41,5 +43,16 @@ func TestParseInstalledPackages(t *testing.T) {
 				t.Errorf("parseInstalledPackages() = %#v, want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPackageLookupPreservesPathError(t *testing.T) {
+	// A NUL byte cannot be part of a path on any supported platform.
+	box := GetBox("test", "demo", nil, "invalid\x00home")
+	_, err := box.IsPackageInstalled()
+
+	var pathErr *os.PathError
+	if !errors.As(err, &pathErr) {
+		t.Fatalf("expected a path error, got %v", err)
 	}
 }

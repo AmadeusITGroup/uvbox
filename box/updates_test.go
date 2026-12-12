@@ -247,7 +247,7 @@ auto-update = true
 			startVersion:   "6.0",
 			args:           []string{"self", "update"},
 			wantRequests:   1,
-			wantDiagnostic: "Could not check version",
+			wantDiagnostic: "check version for cowsay",
 			wantFailure:    true,
 			wantVersion:    "6.0",
 		},

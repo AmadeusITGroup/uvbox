@@ -41,12 +41,14 @@ var Windows bool
 var Amd bool
 var Arm bool
 
-var PLATFORM_LINUX = "linux"
-var PLATFORM_DARWIN = "darwin"
-var PLATFORM_WINDOWS = "windows"
+const (
+	platformLinux   = "linux"
+	platformDarwin  = "darwin"
+	platformWindows = "windows"
 
-var ARCH_AMD64 = "amd64"
-var ARCH_ARM64 = "arm64"
+	archAMD64 = "amd64"
+	archARM64 = "arm64"
+)
 
 var WheelsToEmbed = []string{}
 
@@ -224,29 +226,29 @@ func determineBuildsTargets() ([]string, []string) {
 	// Build platform list
 	platforms := []string{}
 	if !Darwin && !Linux && !Windows {
-		platforms = append(platforms, PLATFORM_DARWIN, PLATFORM_LINUX, PLATFORM_WINDOWS)
+		platforms = append(platforms, platformDarwin, platformLinux, platformWindows)
 	} else {
 		if Darwin {
-			platforms = append(platforms, PLATFORM_DARWIN)
+			platforms = append(platforms, platformDarwin)
 		}
 		if Linux {
-			platforms = append(platforms, PLATFORM_LINUX)
+			platforms = append(platforms, platformLinux)
 		}
 		if Windows {
-			platforms = append(platforms, PLATFORM_WINDOWS)
+			platforms = append(platforms, platformWindows)
 		}
 	}
 
 	// Build architecture list
 	archs := []string{}
 	if !Amd && !Arm {
-		archs = append(archs, ARCH_AMD64, ARCH_ARM64)
+		archs = append(archs, archAMD64, archARM64)
 	} else {
 		if Amd {
-			archs = append(archs, ARCH_AMD64)
+			archs = append(archs, archAMD64)
 		}
 		if Arm {
-			archs = append(archs, ARCH_ARM64)
+			archs = append(archs, archARM64)
 		}
 	}
 
@@ -290,7 +292,7 @@ func run() error {
 
 	// Compile for every target
 	platforms, archs := determineBuildsTargets()
-	if err = buildExecutableforEveryTarget(platforms, archs, boxRepository); err != nil {
+	if err = buildExecutableForEveryTarget(platforms, archs, boxRepository); err != nil {
 		return fmt.Errorf("failed to build for every target: %w", err)
 	}
 
@@ -300,7 +302,7 @@ func run() error {
 	return nil
 }
 
-func buildExecutableforEveryTarget(platforms, archs []string, boxRepository string) error {
+func buildExecutableForEveryTarget(platforms, archs []string, boxRepository string) error {
 	executableName, err := configurationScriptName()
 	if err != nil {
 		return fmt.Errorf("could not get executable script name from configuration: %w", err)
@@ -318,11 +320,11 @@ func buildExecutableforEveryTarget(platforms, archs []string, boxRepository stri
 }
 
 func determineBuildName(executableName, platform string) string {
-	build_name := executableName
-	if platform == PLATFORM_WINDOWS {
-		build_name = fmt.Sprintf("%s.exe", executableName)
+	buildName := executableName
+	if platform == platformWindows {
+		buildName = fmt.Sprintf("%s.exe", executableName)
 	}
-	return build_name
+	return buildName
 }
 
 func goGenerate(repository, platform, arch string) error {
@@ -441,29 +443,29 @@ func outputFolderAbsolutePath() (string, error) {
 func determineArchiveNameFromPlatform(executableName, platform, arch string) (string, error) {
 	archiveName := ""
 	switch platform {
-	case PLATFORM_WINDOWS:
+	case platformWindows:
 		switch arch {
-		case ARCH_AMD64:
+		case archAMD64:
 			archiveName = "x86_64-pc-windows-msvc.zip"
-		case ARCH_ARM64:
+		case archARM64:
 			archiveName = "aarch64-pc-windows-msvc.zip"
 		default:
 			return "", fmt.Errorf("unsupported architecture: %s/%s", platform, arch)
 		}
-	case PLATFORM_LINUX:
+	case platformLinux:
 		switch arch {
-		case ARCH_AMD64:
+		case archAMD64:
 			archiveName = "x86_64-unknown-linux-gnu.tar.gz"
-		case ARCH_ARM64:
+		case archARM64:
 			archiveName = "aarch64-unknown-linux-gnu.tar.gz"
 		default:
 			return "", fmt.Errorf("unsupported architecture: %s/%s", platform, arch)
 		}
-	case PLATFORM_DARWIN:
+	case platformDarwin:
 		switch arch {
-		case ARCH_AMD64:
+		case archAMD64:
 			archiveName = "x86_64-apple-darwin.tar.gz"
-		case ARCH_ARM64:
+		case archARM64:
 			archiveName = "aarch64-apple-darwin.tar.gz"
 		default:
 			return "", fmt.Errorf("unsupported architecture: %s/%s", platform, arch)
@@ -674,7 +676,7 @@ func compileAndArchiveAndPackageExecutable(repository, executableName, platform,
 
 	// Package the executable
 	hasPackaged := false
-	if Nfpm != "" && platform == PLATFORM_LINUX {
+	if Nfpm != "" && platform == platformLinux {
 		if err = packageExecutable(executable, executableName, platform, arch); err != nil {
 			return "", false, fmt.Errorf("failed to package executable: %w", err)
 		} else {

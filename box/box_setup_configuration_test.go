@@ -9,7 +9,7 @@ import (
 func TestCreateConfigurationFolder(t *testing.T) {
 	homePath := t.TempDir()
 
-	installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	installedTestBoxWithDummyPackage(t, homePath, "myIdentifier")
 
 	expectedPath := filepath.Join(homePath, "uvbox", "myIdentifier", "configuration")
 	if _, err := os.Stat(expectedPath); os.IsNotExist(err) {
@@ -22,7 +22,7 @@ func TestCreateConfigurationFolder(t *testing.T) {
 func TestInstallUvboxConfigurationFile(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	file := box.InstalledUvboxConfigurationFilePath()
 	if _, err := os.Stat(file); os.IsNotExist(err) {
@@ -44,10 +44,10 @@ func TestInstalledUvboxConfigurationFileIsUnderConfigurationFolder(t *testing.T)
 	}
 }
 
-func TestInstalledUvboxConfigurationFileHasSameContentHasEmbeddedOne(t *testing.T) {
+func TestInstalledUvboxConfigurationFileHasSameContentAsEmbeddedFile(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	installedFile := box.InstalledUvboxConfigurationFilePath()
 	content, err := os.ReadFile(installedFile)
@@ -66,7 +66,7 @@ func TestInstalledUvboxConfigurationFileHasSameContentHasEmbeddedOne(t *testing.
 func TestInstallCertificatesFile(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	file := box.InstalledCertificatesBundleFilePath()
 	if _, err := os.Stat(file); os.IsNotExist(err) {
@@ -88,10 +88,10 @@ func TestInstalledCertificatesBundleFileIsUnderConfigurationFolder(t *testing.T)
 	}
 }
 
-func TestInstalledCertificatesBundleFileHasSameContentHasEmbeddedOne(t *testing.T) {
+func TestInstalledCertificatesBundleFileHasSameContentAsEmbeddedFile(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	installedFile := box.InstalledCertificatesBundleFilePath()
 	content, err := os.ReadFile(installedFile)

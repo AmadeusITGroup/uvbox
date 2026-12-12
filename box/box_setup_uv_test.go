@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"os"
 	"os/exec"
@@ -8,12 +9,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/adrg/xdg"
 )
 
 func TestCreateUvHomeFolder(t *testing.T) {
 	homePath := t.TempDir()
 
-	installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	installedTestBoxWithDummyPackage(t, homePath, "myIdentifier")
 
 	expectedPath := filepath.Join(homePath, "uvbox", "myIdentifier", "uv")
 	if _, err := os.Stat(expectedPath); os.IsNotExist(err) {
@@ -26,7 +29,7 @@ func TestCreateUvHomeFolder(t *testing.T) {
 func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	// Create file in uv folder
 	fileWhichShouldNotBeRemoved := filepath.Join(box.dedicatedUvFolderPath(), "myfile")
@@ -58,7 +61,7 @@ func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
 func TestInstallUvBinaries(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	executable := box.InstalledUvExecutablePath()
 	if _, err := os.Stat(executable); os.IsNotExist(err) {
@@ -88,7 +91,7 @@ func TestUvExecutableIsUnderUvFolder(t *testing.T) {
 func TestUvExecutableIsCallable(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	executable := box.InstalledUvExecutablePath()
 	out, err := exec.Command(executable, "--version").Output()
@@ -103,7 +106,7 @@ func TestUvExecutableIsCallable(t *testing.T) {
 func TestCanCleanUvCache(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
+	box := installedTestBoxWithPackage(t, homePath, "cowsay", "6.1", "")
 
 	cachePath := box.uvCacheDirPath()
 	if _, err := os.Stat(cachePath); err != nil {
@@ -126,10 +129,11 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 	// Only the child gets the temporary installation path and CLI arguments.
 	const homeEnv = "UVBOX_TEST_SELF_UV_HOME"
 	if home := os.Getenv(homeEnv); home != "" {
-		box := GetBox("test", "demo", nil, home)
+		xdg.DataHome = home
+		embeddedConfigurationFile = []byte("[package]\nname = 'demo'\nscript = 'demo'")
 		os.Args = append([]string{"demo"}, flag.Args()...)
-		runHiddenCliAndExitIfCalled(box, Configuration{})
-		t.Fatal("self uv returned without exiting")
+		main()
+		return
 	}
 
 	testBinary, err := os.Executable()
@@ -139,7 +143,8 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 
 	// Both cases share one real uv installation. No Python package is needed.
 	home := t.TempDir()
-	installedTestBox(t, home, "test", "demo")
+	cfg := Configuration{Package: PackageConfiguration{Name: "demo", Script: "demo"}}
+	installedTestBox(t, home, cfg.ComputeIdentifier(), cfg.PackageName())
 
 	tests := []struct {
 		name     string
@@ -166,5 +171,15 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 				t.Fatalf("self uv %s exited with %d, want %d\n%s", tc.arg, got, tc.wantCode, output)
 			}
 		})
+	}
+}
+
+func TestMissingUvDirectoryReturnsError(t *testing.T) {
+	// WalkDir reports a missing root with a nil directory entry.
+	missing := filepath.Join(t.TempDir(), "missing")
+	err := symlinkExecutableAtRoot("uv", missing)
+
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a missing directory error, got %v", err)
 	}
 }

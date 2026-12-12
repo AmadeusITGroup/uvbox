@@ -27,7 +27,7 @@ func TestBuildGoflagsEnv_WheelsMode(t *testing.T) {
 	}
 }
 
-func TestBuildGoflagsEnv_PypiMode(t *testing.T) {
+func TestBuildGoflagsEnv_PyPIMode(t *testing.T) {
 	got, err := buildGoflagsEnv("-s -w")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

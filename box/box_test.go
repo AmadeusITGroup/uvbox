@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-func installedTextBoxWithDummyPackage(t *testing.T, homePath, identifier string) *Box {
+func installedTestBoxWithDummyPackage(t *testing.T, homePath, identifier string) *Box {
 	t.Helper()
 
 	return installedTestBox(t, homePath, identifier, "myPackage")
 }
 
-func installedTextBoxDummy(t *testing.T, homePath string) *Box {
+func installedTestBoxDummy(t *testing.T, homePath string) *Box {
 	t.Helper()
 
 	return installedTestBox(t, homePath, "myIdentifier", "myPackage")
@@ -39,7 +39,7 @@ func installedTestBox(t *testing.T, homePath, identifier string, packageName str
 func TestCreateUvboxFolder(t *testing.T) {
 	homePath := t.TempDir()
 
-	installedTextBoxDummy(t, homePath)
+	installedTestBoxDummy(t, homePath)
 
 	expectedPath := filepath.Join(homePath, "uvbox")
 	if _, err := os.Stat(expectedPath); os.IsNotExist(err) {
@@ -64,7 +64,7 @@ func TestCanTellIfNeedsInstall(t *testing.T) {
 func TestCanTellIfDoesNotNeedInstall(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	if yes, err := box.NeedsInstall(); err != nil {
 		t.Fatalf("could not check if needs install: %v", err)
@@ -93,7 +93,7 @@ func TestCanInstallWithSpinner(t *testing.T) {
 func TestCanUninstall(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
+	box := installedTestBoxWithPackage(t, homePath, "cowsay", "6.1", "")
 
 	err := box.Uninstall()
 	if err != nil {

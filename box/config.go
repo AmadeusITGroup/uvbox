@@ -1,9 +1,8 @@
 package main
 
 import (
-	"crypto"
+	"crypto/sha1"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -17,7 +16,7 @@ type Configuration struct {
 }
 
 type UpdateConfiguration struct {
-	Url string
+	URL string
 }
 
 type PackageConfiguration struct {
@@ -52,34 +51,25 @@ type UvConfiguration struct {
 }
 
 func loadConfiguration() (Configuration, error) {
-	config := Configuration{}
-
-	err := toml.Unmarshal(embeddedConfigurationFile, &config)
-	if err != nil {
-		return config, fmt.Errorf("failed to unmarshal configuration: %v", err)
+	var cfg Configuration
+	if err := toml.Unmarshal(embeddedConfigurationFile, &cfg); err != nil {
+		return Configuration{}, fmt.Errorf("decode embedded configuration: %w", err)
 	}
 
-	return config, nil
-}
+	if cfg.Package.Name == "" {
+		return Configuration{}, fmt.Errorf("configuration file is missing package.name")
+	}
+	if cfg.Package.Script == "" {
+		return Configuration{}, fmt.Errorf("configuration file is missing package.script")
+	}
 
-func (c Configuration) PanicIfInvalid() {
-	if c.Package.Name == "" {
-		logger.Fatal("configuration file is missing package.name")
-	}
-	if c.Package.Script == "" {
-		logger.Fatal("configuration file is missing package.script")
-	}
+	return cfg, nil
 }
 
 func (c Configuration) ComputeIdentifier() string {
-	hasher := crypto.SHA1.New()
-	textToHash := fmt.Sprintf("%s%s%s%t", c.Package.Name, c.Package.Script, c.Package.Version.Static, c.AutoUpdateEnabled())
-	_, err := io.WriteString(hasher, textToHash)
-	if err != nil {
-		logger.Fatal("Failed to hash script value", logger.Args("error", err))
-	}
-	identifier := fmt.Sprintf("%s-%x", c.Package.Name, hasher.Sum(nil))
-	return identifier
+	// Keep the original hash input so existing installations remain discoverable.
+	text := fmt.Sprintf("%s%s%s%t", c.Package.Name, c.Package.Script, c.Package.Version.Static, c.AutoUpdateEnabled())
+	return fmt.Sprintf("%s-%x", c.Package.Name, sha1.Sum([]byte(text)))
 }
 
 func (c Configuration) PackageName() string {
@@ -138,17 +128,17 @@ func (c Configuration) versionForLaunch(client *http.Client, current string, ins
 	return version, !installed || current != version, nil
 }
 
-func (c Configuration) PackageConstraintsFileUrl(version string) string {
-	constraintsUrl := c.Package.Constraints.Static
-	if constraintsUrl == "" {
-		constraintsUrl = c.Package.Constraints.Dynamic
+func (c Configuration) PackageConstraintsFileURL(version string) string {
+	constraintsURL := c.Package.Constraints.Static
+	if constraintsURL == "" {
+		constraintsURL = c.Package.Constraints.Dynamic
 	}
 
-	if constraintsUrl == "" {
+	if constraintsURL == "" {
 		return ""
 	}
 
-	return strings.ReplaceAll(constraintsUrl, "<VERSION>", version)
+	return strings.ReplaceAll(constraintsURL, "<VERSION>", version)
 }
 
 func (c Configuration) CertificatesBundlePath() string {

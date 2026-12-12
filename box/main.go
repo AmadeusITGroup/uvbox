@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -11,12 +12,21 @@ import (
 )
 
 func main() {
+	code, err := launch()
+	if err != nil {
+		logger.Fatal("Launcher failed", logger.Args("error", err))
+	}
+	os.Exit(code)
+}
+
+// A child process can exit unsuccessfully without a launcher error.
+// Return its status unchanged and let deferred cleanup finish before exiting.
+func launch() (int, error) {
 	logger.Trace("Loading binary configuration file")
 	cfg, err := loadConfiguration()
 	if err != nil {
-		logger.Fatal("Failed to load configuration", logger.Args("error", err))
+		return 1, err
 	}
-	cfg.PanicIfInvalid()
 
 	box := newBox(
 		cfg.ComputeIdentifier(),
@@ -31,82 +41,77 @@ func main() {
 	box.SetCertificatesBundlePath(cfg.CertificatesBundlePath())
 
 	// Commands such as "self path" must work before the first installation.
-	runHiddenCliAndExitIfCalled(box, cfg)
+	if len(os.Args) > 1 && os.Args[1] == "self" {
+		return runHiddenCLI(box, cfg)
+	}
 
-	ensureBoxInstalled(box)
-	ensurePackageInstalled(box, cfg)
+	if err := ensureBoxInstalled(box); err != nil {
+		return 1, err
+	}
+	if err := ensurePackageInstalled(box, cfg); err != nil {
+		return 1, err
+	}
 
-	runPackageAndExit(cfg.PackageName(), cfg.PackageScript(), box)
-}
-
-func runPackageAndExit(packageName string, packageScript string, box *Box) {
-	logger.Trace("Running", logger.Args("package", packageName, "script", packageScript))
-	// Ignore SIGINT signal to prevent exiting when the package is running, only the package should handle it
+	// Let the child handle Ctrl+C while it runs.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt)
 	defer signal.Stop(sigCh)
 
-	// Run the package
-	returnCode, err := box.Run(packageName, packageScript)
+	script := cfg.PackageScript()
+	logger.Trace("Running", logger.Args("package", box.PackageName, "script", script))
+	code, err := box.Run(box.PackageName, script)
 	if err != nil {
-		logger.Fatal("Failed to run script", logger.Args("package", packageName, "script", packageScript, "error", err))
-	} else {
-		logger.Debug("Script executed", logger.Args("package", packageName, "script", packageScript, "returnCode", returnCode))
-		os.Exit(returnCode)
+		return 1, fmt.Errorf("run %s: %w", box.PackageName, err)
 	}
+
+	logger.Debug("Script executed", logger.Args("package", box.PackageName, "script", script, "returnCode", code))
+	return code, nil
 }
 
 // ensureBoxInstalled prepares the isolated environment before we ask uv
 // which Python packages are installed.
-func ensureBoxInstalled(box *Box) {
+func ensureBoxInstalled(box *Box) error {
 	// Reuse the box when both uv and the saved uvbox configuration exist.
 	needsInstall, err := box.NeedsInstall()
 	if err != nil {
-		logger.Fatal("Failed to check if box needs install", logger.Args("error", err))
+		return fmt.Errorf("check box installation: %w", err)
 	}
 
 	if !needsInstall {
-		return
+		return nil
 	}
 
 	// First launches and incomplete setups follow the same path. The installer
 	// skips components that are already present.
 	logger.Trace("Installing box")
 	if err := box.InstallWithSpinner(); err != nil {
-		logger.Fatal("Failed to install box", logger.Args("error", err))
+		return fmt.Errorf("install box: %w", err)
 	}
+	return nil
 }
 
-func ensurePackageInstalled(box *Box, cfg Configuration) {
+func ensurePackageInstalled(box *Box, cfg Configuration) error {
 	// One uv listing gives us both the installation state and the current version.
 	current, installed, err := box.InstalledPackage()
 	if err != nil {
-		logger.Fatal("Failed to check if already installed", logger.Args("package", box.PackageName, "error", err))
+		return err
 	}
 
 	version, install, err := cfg.versionForLaunch(box.clients.version, current.Version, installed)
 	if err != nil {
-		logger.Fatal("Could not check version", logger.Args("package", box.PackageName, "error", err))
+		return fmt.Errorf("check version for %s: %w", box.PackageName, err)
 	}
 
 	if !install {
-		return
+		return nil
 	}
 
 	// A constraints URL can include the target version.
-	constraints := cfg.PackageConstraintsFileUrl(version)
+	constraints := cfg.PackageConstraintsFileURL(version)
 
 	// A failed first install leaves no application to run.
 	if !installed {
-		if err := box.InstallPackageWithSpinner(version, constraints); err != nil {
-			logger.Fatal("Failed to install", logger.Args(
-				"package", box.PackageName,
-				"version", version,
-				"error", err,
-			))
-		}
-
-		return
+		return box.InstallPackageWithSpinner(version, constraints)
 	}
 
 	// If an automatic update fails, still try to launch the existing application.
@@ -118,6 +123,7 @@ func ensurePackageInstalled(box *Box, cfg Configuration) {
 			"error", err,
 		))
 	}
+	return nil
 }
 
 func trimReaderContent(reader io.Reader) (string, error) {

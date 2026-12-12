@@ -7,17 +7,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
+func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
+	logger.Trace("Running hidden CLI command")
 
-	binaryName := "binary"
-	if len(os.Args) > 0 {
-		binaryName = os.Args[0]
-	}
-
+	// The launcher reports errors once. Installation failures need no usage text.
 	var rootCmd = &cobra.Command{
-		Use:   binaryName,
-		Short: "Self management hidden commands",
-		Args:  cobra.NoArgs,
+		Use:           os.Args[0],
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Short:         "Self management hidden commands",
+		Args:          cobra.NoArgs,
 	}
 
 	var selfCmd = &cobra.Command{
@@ -36,13 +35,14 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 		Use:   "clean",
 		Short: "Clean cache (uv)",
 		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := b.CleanCache()
 			if err != nil {
-				logger.Fatal("Failed to clean cache", logger.Args("error", err))
+				return fmt.Errorf("clean cache: %w", err)
 			}
 
 			fmt.Println("Cache cleaned. 🧹")
+			return nil
 		},
 	}
 
@@ -63,26 +63,26 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 		Use:   "update",
 		Short: "Update the package to the latest available version",
 		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			preUpdateVersion, err := b.InstalledPackageVersion()
 			if err != nil {
-				logger.Fatal("Failed to get installed version", logger.Args("package", b.PackageName, "error", err))
+				return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
 			}
 
 			// An explicit update checks the version even when automatic updates are off.
 			version, err := cfg.PackageVersion(b.clients.version)
 			if err != nil {
-				logger.Fatal("Could not check version", logger.Args("package", b.PackageName, "error", err))
+				return fmt.Errorf("check version for %s: %w", b.PackageName, err)
 			}
 
-			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileUrl(version))
+			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileURL(version))
 			if err != nil {
-				logger.Fatal("Failed to install", logger.Args("package", b.PackageName, "error", err))
+				return err
 			}
 
 			postUpdateVersion, err := b.InstalledPackageVersion()
 			if err != nil {
-				logger.Fatal("Failed to get installed version", logger.Args("package", b.PackageName, "error", err))
+				return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
 			}
 
 			if preUpdateVersion == postUpdateVersion {
@@ -90,6 +90,7 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 			} else {
 				fmt.Printf("Updated from %s to %s. 🚀\n", preUpdateVersion, postUpdateVersion)
 			}
+			return nil
 		},
 	}
 
@@ -98,12 +99,13 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 		Use:   "uv",
 		Short: "Run uv executable with the isolated environment",
 		Args:  cobra.ArbitraryArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			var err error
 			exitCode, err = b.RunUv(args)
 			if err != nil {
-				logger.Fatal("Failed to run uv", logger.Args("error", err))
+				return fmt.Errorf("run uv: %w", err)
 			}
+			return nil
 		},
 	}
 
@@ -111,13 +113,14 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 		Use:   "remove",
 		Short: "Remove installation",
 		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := b.Uninstall()
 			if err != nil {
-				logger.Fatal("Failed to uninstall", logger.Args("error", err))
+				return fmt.Errorf("uninstall: %w", err)
 			}
 
 			fmt.Println("Removed. 👋")
+			return nil
 		},
 	}
 
@@ -129,19 +132,8 @@ func runHiddenCliAndExitIfCalled(b *Box, cfg Configuration) {
 	selfCmd.AddCommand(uvCmd)
 	rootCmd.AddCommand(selfCmd)
 
-	if len(os.Args) > 1 {
-		if os.Args[1] == "self" {
-			logger.Trace("Running hidden CLI command")
-
-			err := rootCmd.Execute()
-			if err != nil {
-				logger.Fatal("Failed to run CLI", logger.Args("error", err))
-			}
-
-			// Exit the whole program after hidden CLI command
-			os.Exit(exitCode)
-		}
-	} else {
-		logger.Trace("No hidden CLI command called")
+	if err := rootCmd.Execute(); err != nil {
+		return 1, err
 	}
+	return exitCode, nil
 }

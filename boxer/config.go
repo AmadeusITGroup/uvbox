@@ -25,7 +25,7 @@ type ToolUvConfiguration struct {
 
 type ToolUvConfigurationIndex struct {
 	Name    string `toml:"name"`
-	Url     string `toml:"url"`
+	URL     string `toml:"url"`
 	Default bool   `toml:"default"`
 }
 
@@ -53,7 +53,7 @@ type Configuration struct {
 }
 
 type UpdateConfiguration struct {
-	Url string
+	URL string
 }
 
 type PackageConfiguration struct {
@@ -99,7 +99,7 @@ type UvConfiguration struct {
 	DownloadTimeout timeout `toml:"download-timeout,omitempty"`
 }
 
-func loadPyprojectToml(filePath string) (PyProjectConfiguration, error) {
+func loadPyprojectTOML(filePath string) (PyProjectConfiguration, error) {
 	config := PyProjectConfiguration{}
 	_, err := toml.DecodeFile(filePath, &config)
 	if err != nil {
@@ -109,8 +109,8 @@ func loadPyprojectToml(filePath string) (PyProjectConfiguration, error) {
 	return config, nil
 }
 
-func loadConfigurationFromPyprojectToml(filePath string) (Configuration, error) {
-	pyprojectConfiguration, err := loadPyprojectToml(filePath)
+func loadConfigurationFromPyprojectTOML(filePath string) (Configuration, error) {
+	pyprojectConfiguration, err := loadPyprojectTOML(filePath)
 	if err != nil {
 		return Configuration{}, fmt.Errorf("could not load pyproject.toml file at %s: %w", filePath, err)
 	}
@@ -155,14 +155,14 @@ func computeConfigIndexUvEnvironmentFromToolUvIndexes(indexes []ToolUvConfigurat
 			indexPart = fmt.Sprintf("=%s", index.Name)
 		}
 
-		line := fmt.Sprintf("%s%s=%s", variablePart, indexPart, index.Url)
+		line := fmt.Sprintf("%s%s=%s", variablePart, indexPart, index.URL)
 		lines = append(lines, line)
 	}
 
 	return lines
 }
 
-func loadConfigurationFromUvboxToml(filePath string) (Configuration, error) {
+func loadConfigurationFromUvboxTOML(filePath string) (Configuration, error) {
 	var input inputConfiguration
 	if _, err := toml.DecodeFile(filePath, &input); err != nil {
 		return Configuration{}, fmt.Errorf("could not decode uvbox.toml file located at %s: %w", filePath, err)
@@ -177,14 +177,14 @@ func loadConfigurationFromDirectory(directory string) (Configuration, error) {
 	if foundPath, err := directoryOrParentsContainsFile(directory, "uvbox.toml"); err != nil {
 		return config, fmt.Errorf("could not check if an uvbox.toml file exists from directory '%s' or its parents: %w", directory, err)
 	} else if foundPath != "" {
-		return loadConfigurationFromUvboxToml(foundPath)
+		return loadConfigurationFromUvboxTOML(foundPath)
 	}
 
 	// Try to find a pyproject.toml file
 	if foundPath, err := directoryOrParentsContainsFile(directory, "pyproject.toml"); err != nil {
 		return config, fmt.Errorf("could not check if a pyproject.toml file exists from directory '%s' or its parents: %w", directory, err)
 	} else if foundPath != "" {
-		return loadConfigurationFromPyprojectToml(foundPath)
+		return loadConfigurationFromPyprojectTOML(foundPath)
 	}
 
 	return config, fmt.Errorf("could not find a configuration starting from the directory '%s'", directory)
@@ -196,18 +196,18 @@ func loadConfigurationFromFile(filePath string) (Configuration, error) {
 	// We may be able to determine configuration type from the filename
 	switch name {
 	case "uvbox.toml":
-		return loadConfigurationFromUvboxToml(filePath)
+		return loadConfigurationFromUvboxTOML(filePath)
 	case "pyproject.toml":
-		return loadConfigurationFromPyprojectToml(filePath)
+		return loadConfigurationFromPyprojectTOML(filePath)
 	}
 
 	// If it's a .toml containing tool.uvbox
 	if ok, err := tomlContainsToolUvbox(filePath); err != nil {
 		return Configuration{}, fmt.Errorf("check for tool.uvbox: %w", err)
 	} else if ok {
-		return loadConfigurationFromPyprojectToml(filePath)
+		return loadConfigurationFromPyprojectTOML(filePath)
 	} else {
-		return loadConfigurationFromUvboxToml(filePath)
+		return loadConfigurationFromUvboxTOML(filePath)
 	}
 }
 

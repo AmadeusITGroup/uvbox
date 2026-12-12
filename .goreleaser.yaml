@@ -2,6 +2,11 @@ project_name: uvbox
 version: 2
 report_sizes: true
 
+# Use a unique PEP 440 development version for TestPyPI. Local snapshots
+# fall back to the build timestamp when GitHub's run ID is unavailable.
+snapshot:
+  version_template: '{{ incpatch .Version }}-dev.{{ or (index .Env "GITHUB_RUN_ID") .Timestamp }}'
+
 before:
   hooks:
     # Clean folders. Goreleaser only clean the dist/ folder
