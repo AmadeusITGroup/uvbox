@@ -96,21 +96,46 @@ func (c Configuration) AutoUpdateEnabled() bool {
 
 func (c Configuration) PackageVersion(client *http.Client) (string, error) {
 	logger.Trace("Checking package version")
-	packageVersionWanted := c.Package.Version.Static
-	if c.Package.Version.Static == "" {
-		if c.Package.Version.Dynamic == "" {
-			return "", nil
+
+	// A static pin takes precedence even when a dynamic URL is configured.
+	source := c.Package.Version
+	if source.Static != "" || source.Dynamic == "" {
+		return source.Static, nil
+	}
+
+	version, err := readVersionFromRemote(client, source.Dynamic)
+	if err != nil {
+		return "", fmt.Errorf("failed to read dynamic version: %w", err)
+	}
+
+	// A blank response must never turn a dynamic pin into an unpinned install.
+	if version == "" {
+		return "", fmt.Errorf("dynamic version is empty")
+	}
+
+	return version, nil
+}
+
+// versionForLaunch decides whether a normal launch needs an install or upgrade.
+// An empty target with install=true asks uv for the latest unpinned version.
+func (c Configuration) versionForLaunch(client *http.Client, current string, installed bool) (version string, install bool, err error) {
+	// Skip the network lookup on ordinary launches with updates disabled.
+	if installed && !c.AutoUpdateEnabled() {
+		return "", false, nil
+	}
+
+	version, err = c.PackageVersion(client)
+	if err != nil {
+		// Only an existing installation can run through a version service outage.
+		if !installed {
+			return "", false, err
 		}
 
-		logger.Trace("Reading dynamic version")
-		if value, err := readVersionFromRemote(client, c.Package.Version.Dynamic); err != nil {
-			return "", fmt.Errorf("failed to read dynamic version: %w", err)
-		} else {
-			logger.Trace("Dynamic version read", logger.Args("version", value))
-			packageVersionWanted = value
-		}
+		logger.Warn("Could not check version", logger.Args("package", c.PackageName(), "error", err))
+		return "", false, nil
 	}
-	return packageVersionWanted, nil
+
+	return version, !installed || current != version, nil
 }
 
 func (c Configuration) PackageConstraintsFileUrl(version string) string {

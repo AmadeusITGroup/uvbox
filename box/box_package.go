@@ -122,41 +122,41 @@ func (b *Box) IsPackageInstalled() (bool, error) {
 		return false, nil
 	}
 
-	packagesVersion, err := b.uvToolList()
+	_, installed, err := b.InstalledPackage()
+	return installed, err
+}
+
+// InstalledPackage looks up the configured tool in a single uv listing.
+func (b *Box) InstalledPackage() (InstalledPackage, bool, error) {
+	packages, err := b.uvToolList()
 	if err != nil {
-		return false, fmt.Errorf("failed to check if package %s is installed: %v", b.PackageName, err)
+		return InstalledPackage{}, false, fmt.Errorf("failed to look up package %s: %w", b.PackageName, err)
 	}
 
-	_, ok := packagesVersion[b.PackageName]
-	return ok, nil
+	pkg, installed := packages[b.PackageName]
+	return pkg, installed, nil
 }
 
 func (b *Box) InstalledPackageVersion() (string, error) {
-	installedPackages, err := b.uvToolList()
+	pkg, installed, err := b.InstalledPackage()
 	if err != nil {
-		return "", fmt.Errorf("failed to get installed package version: %v", err)
+		return "", err
 	}
-
-	installedPackage, ok := installedPackages[b.PackageName]
-	if !ok {
+	if !installed {
 		return "", fmt.Errorf("package %s is not installed", b.PackageName)
 	}
-
-	return installedPackage.Version, nil
+	return pkg.Version, nil
 }
 
 func (b *Box) InstalledPackagePath() (string, error) {
-	installedPackages, err := b.uvToolList()
+	pkg, installed, err := b.InstalledPackage()
 	if err != nil {
-		return "", fmt.Errorf("failed to get installed package path: %v", err)
+		return "", err
 	}
-
-	installedPackage, ok := installedPackages[b.PackageName]
-	if !ok {
+	if !installed {
 		return "", fmt.Errorf("package %s is not installed", b.PackageName)
 	}
-
-	return installedPackage.Path, nil
+	return pkg.Path, nil
 }
 
 func (b *Box) uvToolInstall(packageVersion, constraintsFile string) error {

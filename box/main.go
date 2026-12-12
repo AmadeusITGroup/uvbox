@@ -18,32 +18,25 @@ func main() {
 	}
 	cfg.PanicIfInvalid()
 
-	packageName := cfg.PackageName()
-	clients := cfg.httpClients()
-	packageVersion, versionCheckErr := cfg.PackageVersion(clients.version)
-	packageScript := cfg.PackageScript()
-	packageConstraintsUrl := cfg.PackageConstraintsFileUrl(packageVersion)
-	identifier := cfg.ComputeIdentifier()
-	certificatesBundlePath := cfg.CertificatesBundlePath()
-	uvVersion := cfg.UvVersion()
-	uvMirror := cfg.UvMirror()
-	uvEnviron := cfg.UvEnviron()
-	autoUpdateEnabled := cfg.AutoUpdateEnabled()
+	box := newBox(
+		cfg.ComputeIdentifier(),
+		cfg.PackageName(),
+		cfg.UvEnviron(),
+		xdg.DataHome,
+		cfg.httpClients(),
+	)
 
-	// Instantiate the installation box
-	box := newBox(identifier, packageName, uvEnviron, xdg.DataHome, clients)
-	box.SetUvVersion(uvVersion)
-	box.SetUvInstallationReleasesMirror(uvMirror)
-	box.SetCertificatesBundlePath(certificatesBundlePath)
+	box.SetUvVersion(cfg.UvVersion())
+	box.SetUvInstallationReleasesMirror(cfg.UvMirror())
+	box.SetCertificatesBundlePath(cfg.CertificatesBundlePath())
 
-	// Check if user has run the hidden management CLI
-	runHiddenCliAndExitIfCalled(box, packageVersion, packageConstraintsUrl)
+	// Commands such as "self path" must work before the first installation.
+	runHiddenCliAndExitIfCalled(box, cfg)
 
-	// Install/Update
-	ensurePackageUpToDateInstallation(box, packageName, versionCheckErr, packageVersion, packageConstraintsUrl, autoUpdateEnabled)
+	ensureBoxInstalled(box)
+	ensurePackageInstalled(box, cfg)
 
-	// Run
-	runPackageAndExit(packageName, packageScript, box)
+	runPackageAndExit(cfg.PackageName(), cfg.PackageScript(), box)
 }
 
 func runPackageAndExit(packageName string, packageScript string, box *Box) {
@@ -63,47 +56,67 @@ func runPackageAndExit(packageName string, packageScript string, box *Box) {
 	}
 }
 
-func ensurePackageUpToDateInstallation(box *Box, packageName string, versionCheckErr error, packageVersion string, packageConstraintsUrl string, autoUpdateEnabled bool) {
-	if yes, err := box.NeedsInstall(); err != nil {
+// ensureBoxInstalled prepares the isolated environment before we ask uv
+// which Python packages are installed.
+func ensureBoxInstalled(box *Box) {
+	// Reuse the box when both uv and the saved uvbox configuration exist.
+	needsInstall, err := box.NeedsInstall()
+	if err != nil {
 		logger.Fatal("Failed to check if box needs install", logger.Args("error", err))
-	} else if yes {
-		logger.Trace("Installing box")
-		if err := box.InstallWithSpinner(); err != nil {
-			logger.Fatal("Failed to install box", logger.Args("error", err))
-		}
 	}
 
-	if yes, err := box.IsPackageInstalled(); err != nil {
-		logger.Fatal("Failed to check if already installed", logger.Args("package", packageName, "error", err))
-	} else if yes && versionCheckErr != nil {
-		logger.Warn("Could not check version", logger.Args("package", packageName, "error", versionCheckErr))
-	} else if !yes && versionCheckErr != nil {
-		logger.Fatal("Could not check version", logger.Args("package", packageName, "error", versionCheckErr))
-	} else if !yes {
-		logger.Trace("Not installed", logger.Args("package", packageName))
+	if !needsInstall {
+		return
+	}
 
-		if err := box.InstallPackageWithSpinner(packageVersion, packageConstraintsUrl); err != nil {
-			logger.Fatal("Failed to install", logger.Args("package", packageName, "version", packageVersion, "error", err))
+	// First launches and incomplete setups follow the same path. The installer
+	// skips components that are already present.
+	logger.Trace("Installing box")
+	if err := box.InstallWithSpinner(); err != nil {
+		logger.Fatal("Failed to install box", logger.Args("error", err))
+	}
+}
+
+func ensurePackageInstalled(box *Box, cfg Configuration) {
+	// One uv listing gives us both the installation state and the current version.
+	current, installed, err := box.InstalledPackage()
+	if err != nil {
+		logger.Fatal("Failed to check if already installed", logger.Args("package", box.PackageName, "error", err))
+	}
+
+	version, install, err := cfg.versionForLaunch(box.clients.version, current.Version, installed)
+	if err != nil {
+		logger.Fatal("Could not check version", logger.Args("package", box.PackageName, "error", err))
+	}
+
+	if !install {
+		return
+	}
+
+	// A constraints URL can include the target version.
+	constraints := cfg.PackageConstraintsFileUrl(version)
+
+	// A failed first install leaves no application to run.
+	if !installed {
+		if err := box.InstallPackageWithSpinner(version, constraints); err != nil {
+			logger.Fatal("Failed to install", logger.Args(
+				"package", box.PackageName,
+				"version", version,
+				"error", err,
+			))
 		}
-	} else {
-		logger.Trace("Installed", logger.Args("package", packageName))
 
-		if autoUpdateEnabled {
-			logger.Trace("Checking for updates")
+		return
+	}
 
-			currentPackageVersion, err := box.InstalledPackageVersion()
-			if err != nil {
-				logger.Fatal("Failed to get installed version", logger.Args("package", packageName, "error", err))
-			}
-
-			if currentPackageVersion != packageVersion {
-				logger.Debug("Package is installed but version is different", logger.Args("package", packageName, "currentVersion", currentPackageVersion, "wantedVersion", packageVersion))
-
-				if err := box.UpdatePackageWithSpinner(currentPackageVersion, packageVersion, packageConstraintsUrl); err != nil {
-					logger.Error("Failed to update", logger.Args("package", packageName, "currentVersion", currentPackageVersion, "newVersion", packageVersion, "error", err))
-				}
-			}
-		}
+	// If an automatic update fails, still try to launch the existing application.
+	if err := box.UpdatePackageWithSpinner(current.Version, version, constraints); err != nil {
+		logger.Error("Failed to update", logger.Args(
+			"package", box.PackageName,
+			"currentVersion", current.Version,
+			"newVersion", version,
+			"error", err,
+		))
 	}
 }
 
