@@ -1,12 +1,9 @@
 name: Release & Publish
 
-# This workflow handles the complete release process:
-# 1. Computes and pushes version tag with automatic cleanup on failure
-# 2. Builds Go binaries with GoReleaser
-# 3. Signs and publishes Python wheels to PyPI or Test PyPI (user choice)
-# All steps run in a single job with automatic tag/release cleanup on any failure
-
+# Keep both publishers in this file so their Trusted Publishing identities stay stable.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
@@ -17,12 +14,13 @@ on:
           - minor
           - major
       publish_to_pypi:
-        description: "Publish to production PyPI. By default, it only releases to test PyPI."
+        description: "Publish to production PyPI in addition to the GitHub release."
         type: boolean
         default: true
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch'
     name: Build and Release
     runs-on: ubuntu-latest
     outputs:
@@ -86,9 +84,38 @@ jobs:
           git tag -d "$TAG" 2>/dev/null
           git push --delete origin "$TAG" 2>/dev/null
 
+  build-testpypi:
+    name: Build development wheels
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v5
+
+      # Run the same wheel hooks without creating tags or GitHub releases.
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: build --snapshot --clean
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels
+          path: wheels/*.whl
+          if-no-files-found: error
+          retention-days: 1
+
   publish-testpypi:
     name: Publish to Test PyPI
-    needs: release
+    needs: build-testpypi
     runs-on: ubuntu-latest
     environment:
       name: testpypi
@@ -112,8 +139,8 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: publish-testpypi
-    if: github.event.inputs.publish_to_pypi == 'true'
+    needs: release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pypi
     runs-on: ubuntu-latest
     environment:
       name: pypi
