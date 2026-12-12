@@ -263,6 +263,12 @@ func determineBuildsTargets() ([]string, []string) {
 	return platforms, archs
 }
 
+func removeTemporaryDirectory(dir string) {
+	if err := os.RemoveAll(dir); err != nil {
+		logger.Warn("Failed to remove temporary directory", logger.Args("path", dir, "error", err))
+	}
+}
+
 func run() error {
 	// Display banner
 	if !NoBanner {
@@ -281,6 +287,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("failed to create temporary directory: %w", err)
 	}
+	defer removeTemporaryDirectory(temporaryDirectory)
 
 	// Setup the repository that will be compiled
 	boxRepository, err := extractBoxRepository(temporaryDirectory)
@@ -609,6 +616,7 @@ func packageWithNfpm(packager, builtExecutablePath, executableName, platform, ar
 	if err != nil {
 		return fmt.Errorf("failed to create temporary directory for nfpm: %w", err)
 	}
+	defer removeTemporaryDirectory(temporaryDirectory)
 
 	// Generate nfpm configuration file properly set
 	nfpmConfig, err := setupNfpmConfigurationFiles(temporaryDirectory, executableName)
