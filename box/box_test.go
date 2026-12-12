@@ -18,8 +18,19 @@ func installedTestBoxDummy(t *testing.T, homePath string) *Box {
 	return installedTestBox(t, homePath, "myIdentifier", "myPackage")
 }
 
+// requireUVInstall keeps tests that download uv out of the short suite.
+// Tests using local HTTP servers still run in short mode.
+func requireUVInstall(t *testing.T) {
+	t.Helper()
+
+	if testing.Short() {
+		t.Skip("skipping real uv installation in short mode")
+	}
+}
+
 func installedTestBox(t *testing.T, homePath, identifier string, packageName string) *Box {
 	t.Helper()
+	requireUVInstall(t)
 
 	box := GetBox(
 		identifier,
@@ -74,6 +85,8 @@ func TestCanTellIfDoesNotNeedInstall(t *testing.T) {
 }
 
 func TestCanInstallWithSpinner(t *testing.T) {
+	requireUVInstall(t)
+
 	homePath := t.TempDir()
 
 	box := GetBox("myIdentifier", "myPackage", []string{}, homePath)

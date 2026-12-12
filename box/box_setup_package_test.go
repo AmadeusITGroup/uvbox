@@ -12,15 +12,8 @@ import (
 func installedTestBoxWithPackage(t *testing.T, homePath, packageName, packageVersion, packageConstraintsURL string) *Box {
 	t.Helper()
 
-	box := GetBox("myIdentifier", packageName, []string{}, homePath)
-
-	err := box.Install()
-	if err != nil {
-		t.Fatalf("Error while installing box: %v", err)
-	}
-
-	err = box.InstallPackage(packageVersion, packageConstraintsURL)
-	if err != nil {
+	box := installedTestBox(t, homePath, "myIdentifier", packageName)
+	if err := box.InstallPackage(packageVersion, packageConstraintsURL); err != nil {
 		t.Fatalf("install %s==%s: %v", packageName, packageVersion, err)
 	}
 
