@@ -107,7 +107,7 @@ func ensurePackageInstalled(box *Box, cfg Configuration) error {
 	}
 
 	// A constraints URL can include the target version.
-	constraints := cfg.PackageConstraintsFileUrl(version)
+	constraints := cfg.PackageConstraintsFileURL(version)
 
 	// A failed first install leaves no application to run.
 	if !installed {

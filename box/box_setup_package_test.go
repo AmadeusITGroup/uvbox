@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func installedTextBoxWithPackage(t *testing.T, homePath, packageName, packageVersion, packageConstraintsUrl string) *Box {
+func installedTestBoxWithPackage(t *testing.T, homePath, packageName, packageVersion, packageConstraintsURL string) *Box {
 	t.Helper()
 
 	box := GetBox("myIdentifier", packageName, []string{}, homePath)
@@ -19,7 +19,7 @@ func installedTextBoxWithPackage(t *testing.T, homePath, packageName, packageVer
 		t.Fatalf("Error while installing box: %v", err)
 	}
 
-	err = box.InstallPackage(packageVersion, packageConstraintsUrl)
+	err = box.InstallPackage(packageVersion, packageConstraintsURL)
 	if err != nil {
 		t.Fatalf("install %s==%s: %v", packageName, packageVersion, err)
 	}
@@ -51,7 +51,7 @@ func TestCanUpdatePackageWithSpinner(t *testing.T) {
 
 	packageToInstall := "cowsay"
 	initialPackageVersion := "6.0"
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, initialPackageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, packageToInstall, initialPackageVersion, "")
 
 	newPackageVersion := "6.1"
 	err := box.UpdatePackageWithSpinner(initialPackageVersion, newPackageVersion, "")
@@ -75,7 +75,7 @@ func TestCanInstallPackage(t *testing.T) {
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
 
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
 	if yes, err := box.IsPackageInstalled(); err != nil {
 		t.Fatalf("could not check if package %s is installed: %v", packageToInstall, err)
@@ -102,7 +102,7 @@ func TestCanDetectInstalledPackageVersion(t *testing.T) {
 	packageToInstall := "cowsay"
 	packageVersion := "6.1"
 
-	box := installedTextBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, packageToInstall, packageVersion, "")
 
 	version, err := box.InstalledPackageVersion()
 	if err != nil {
@@ -124,7 +124,7 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	packageToInstall := "pytest"
-	box := installedTextBoxWithPackage(t, t.TempDir(), packageToInstall, "8.3.3", server.URL+"/constraints.txt")
+	box := installedTestBoxWithPackage(t, t.TempDir(), packageToInstall, "8.3.3", server.URL+"/constraints.txt")
 
 	path, err := box.InstalledPackagePath()
 	if err != nil {
@@ -152,7 +152,7 @@ func TestCanInstallPytestWithConstraintsPackagingTo240(t *testing.T) {
 func TestCanDetectNotInstalledPackageVersion(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	_, err := box.InstalledPackageVersion()
 	if err == nil {
@@ -165,7 +165,7 @@ func TestCanInstallPackageWithoutSpecifyingVersion(t *testing.T) {
 
 	packageVersion := ""
 	expectedInstalledVersion := "6.1"
-	box := installedTextBoxWithPackage(t, homePath, "cowsay", packageVersion, "")
+	box := installedTestBoxWithPackage(t, homePath, "cowsay", packageVersion, "")
 
 	installedVersion, err := box.InstalledPackageVersion()
 	if err != nil {

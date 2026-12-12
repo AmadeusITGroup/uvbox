@@ -75,7 +75,7 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 				return fmt.Errorf("check version for %s: %w", b.PackageName, err)
 			}
 
-			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileUrl(version))
+			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileURL(version))
 			if err != nil {
 				return err
 			}

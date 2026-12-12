@@ -21,9 +21,9 @@ var embeddedConstraints string
 //go:embed wheels
 var wheelFiles embed.FS // Contains a wheels folder with embedded wheel files
 
-func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl string) error {
+func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsURL string) error {
 	err := withSpinner(" 📦 Setting up package...", "Failed to install "+b.PackageName, func() error {
-		return b.InstallPackage(packageVersion, packageConstraintsUrl)
+		return b.InstallPackage(packageVersion, packageConstraintsURL)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to install package %s: %w", b.PackageName, err)
@@ -31,10 +31,10 @@ func (b *Box) InstallPackageWithSpinner(packageVersion, packageConstraintsUrl st
 	return nil
 }
 
-func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion, packageConstraintsUrl string) error {
+func (b *Box) UpdatePackageWithSpinner(packageCurrentVersion, packageNewVersion, packageConstraintsURL string) error {
 	message := fmt.Sprintf(" 🚀 Updating from %s to %s...", packageCurrentVersion, packageNewVersion)
 	err := withSpinner(message, "Failed to install "+b.PackageName, func() error {
-		return b.InstallPackage(packageNewVersion, packageConstraintsUrl)
+		return b.InstallPackage(packageNewVersion, packageConstraintsURL)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to update package %s: %w", b.PackageName, err)
@@ -110,7 +110,7 @@ func (b *Box) InstalledPackagePath() (string, error) {
 
 func (b *Box) uvToolInstall(packageVersion, constraintsFile string) error {
 	if INSTALL_WHEELS == "no" {
-		return b.uvToolInstallPypi(packageVersion, constraintsFile)
+		return b.uvToolInstallPyPI(packageVersion, constraintsFile)
 	} else {
 		return b.uvToolInstallWheels(constraintsFile)
 	}
@@ -157,7 +157,7 @@ func (b *Box) uvToolInstallWheels(constraintsFile string) error {
 	return nil
 }
 
-func (b *Box) uvToolInstallPypi(packageVersion, constraintsFile string) error {
+func (b *Box) uvToolInstallPyPI(packageVersion, constraintsFile string) error {
 	debugArgsMap := map[string]any{
 		"name":            b.PackageName,
 		"version":         packageVersion,

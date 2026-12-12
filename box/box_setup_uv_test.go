@@ -16,7 +16,7 @@ import (
 func TestCreateUvHomeFolder(t *testing.T) {
 	homePath := t.TempDir()
 
-	installedTextBoxWithDummyPackage(t, homePath, "myIdentifier")
+	installedTestBoxWithDummyPackage(t, homePath, "myIdentifier")
 
 	expectedPath := filepath.Join(homePath, "uvbox", "myIdentifier", "uv")
 	if _, err := os.Stat(expectedPath); os.IsNotExist(err) {
@@ -29,7 +29,7 @@ func TestCreateUvHomeFolder(t *testing.T) {
 func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	// Create file in uv folder
 	fileWhichShouldNotBeRemoved := filepath.Join(box.dedicatedUvFolderPath(), "myfile")
@@ -61,7 +61,7 @@ func TestDoesNotRemoveExistingUvFolderIfAlreadyInstalled(t *testing.T) {
 func TestInstallUvBinaries(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	executable := box.InstalledUvExecutablePath()
 	if _, err := os.Stat(executable); os.IsNotExist(err) {
@@ -91,7 +91,7 @@ func TestUvExecutableIsUnderUvFolder(t *testing.T) {
 func TestUvExecutableIsCallable(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxDummy(t, homePath)
+	box := installedTestBoxDummy(t, homePath)
 
 	executable := box.InstalledUvExecutablePath()
 	out, err := exec.Command(executable, "--version").Output()
@@ -106,7 +106,7 @@ func TestUvExecutableIsCallable(t *testing.T) {
 func TestCanCleanUvCache(t *testing.T) {
 	homePath := t.TempDir()
 
-	box := installedTextBoxWithPackage(t, homePath, "cowsay", "6.1", "")
+	box := installedTestBoxWithPackage(t, homePath, "cowsay", "6.1", "")
 
 	cachePath := box.uvCacheDirPath()
 	if _, err := os.Stat(cachePath); err != nil {

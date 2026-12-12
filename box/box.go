@@ -159,12 +159,12 @@ func (b *Box) InstalledUvExecutablePath() string {
 // InstalledUvboxConfigurationFilePath returns the path to the uvbox configuration file for the current installation.
 // It does not check if the file exists.
 func (b *Box) InstalledUvboxConfigurationFilePath() string {
-	return filepath.Join(b.dedicatedConfigurationFolderPath(), CONFIGURATION_FILENAME)
+	return filepath.Join(b.dedicatedConfigurationFolderPath(), configurationFilename)
 }
 
 // InstalledCertificatesBundleFilePath returns the bundle path without checking whether it exists.
 func (b *Box) InstalledCertificatesBundleFilePath() string {
-	return filepath.Join(b.dedicatedConfigurationFolderPath(), CERTIFICATES_BUNDLE_FILENAME)
+	return filepath.Join(b.dedicatedConfigurationFolderPath(), certificatesBundleFilename)
 }
 
 // dedicatedConfigurationFolderPath returns the path to the configuration folder for the current installation.

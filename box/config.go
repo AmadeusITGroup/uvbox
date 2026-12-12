@@ -16,7 +16,7 @@ type Configuration struct {
 }
 
 type UpdateConfiguration struct {
-	Url string
+	URL string
 }
 
 type PackageConfiguration struct {
@@ -128,17 +128,17 @@ func (c Configuration) versionForLaunch(client *http.Client, current string, ins
 	return version, !installed || current != version, nil
 }
 
-func (c Configuration) PackageConstraintsFileUrl(version string) string {
-	constraintsUrl := c.Package.Constraints.Static
-	if constraintsUrl == "" {
-		constraintsUrl = c.Package.Constraints.Dynamic
+func (c Configuration) PackageConstraintsFileURL(version string) string {
+	constraintsURL := c.Package.Constraints.Static
+	if constraintsURL == "" {
+		constraintsURL = c.Package.Constraints.Dynamic
 	}
 
-	if constraintsUrl == "" {
+	if constraintsURL == "" {
 		return ""
 	}
 
-	return strings.ReplaceAll(constraintsUrl, "<VERSION>", version)
+	return strings.ReplaceAll(constraintsURL, "<VERSION>", version)
 }
 
 func (c Configuration) CertificatesBundlePath() string {
