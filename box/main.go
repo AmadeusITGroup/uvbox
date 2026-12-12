@@ -59,7 +59,7 @@ func launch() (int, error) {
 
 	script := cfg.PackageScript()
 	logger.Trace("Running", logger.Args("package", box.PackageName, "script", script))
-	code, err := box.Run(box.PackageName, script)
+	code, err := box.Run(script, os.Args[1:])
 	if err != nil {
 		return 1, fmt.Errorf("run %s: %w", box.PackageName, err)
 	}
