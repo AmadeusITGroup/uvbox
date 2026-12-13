@@ -3,7 +3,7 @@ name = "uvbox"
 description = "Fast, cross-platform Python application packager with uv and Go"
 requires-python = ">=3.8"
 dependencies = [
-    "go-bin",
+    "go-bin>=1.27.0",
     "nfpm",
 ]
 license = "MIT"

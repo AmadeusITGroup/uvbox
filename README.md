@@ -400,9 +400,11 @@ See the [`examples/`](./examples) directory for complete working examples:
 
 ## Requirements
 
+On macOS, both the uvbox builder and generated launchers built with Go 1.27 require **macOS 13 or later**.
+
 ### Build Time
 
-- **Go** 1.21+ (automatically fetched if installed via PyPI package)
+- **Go** 1.27+ (automatically fetched if installed via PyPI package)
 - **nfpm** (optional, only if generating `.deb`/`.rpm` packages)
 
 ### Runtime (Generated Binaries)
