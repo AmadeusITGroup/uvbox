@@ -10,11 +10,27 @@ import (
 
 // Run forwards args to the installed application script.
 func (b *Box) Run(script string, args []string) (int, error) {
-	executable := filepath.Join(b.uvToolBinDirPath(), script)
+	// Resolve the script inside tools-bin so Windows can add .exe without searching PATH.
+	path := filepath.Join(b.uvToolBinDirPath(), script)
+	executable, err := exec.LookPath(path)
+	if err != nil {
+		// A missing entry point can mean a wrong script name or a damaged installation.
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
+			return 1, fmt.Errorf(
+				"cannot find %q for package %q; check the configured script or the package installation: %w",
+				script, b.PackageName, err,
+			)
+		}
+
+		return 1, fmt.Errorf("check script %q: %w", script, err)
+	}
+
+	// Forward the application's exit status separately from launcher errors.
 	code, err := b.runCommand(executable, args)
 	if err != nil {
 		return code, fmt.Errorf("failed to run command %s: %w", script, err)
 	}
+
 	return code, nil
 }
 

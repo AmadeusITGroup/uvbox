@@ -106,3 +106,84 @@ func TestInstalledCertificatesBundleFileHasSameContentAsEmbeddedFile(t *testing.
 		t.Fatalf("expected installed content to be equal to embedded content. Got:\n%s\nExpected:\n%s\n", textContent, textEmbeddedContent)
 	}
 }
+
+// TestNeedsInstallMissingCertificatesBundle checks how CA bundle availability affects installation readiness.
+func TestNeedsInstallMissingCertificatesBundle(t *testing.T) {
+	// Set up the executable and configuration so only the CA bundle can be missing.
+	box := GetBox("myIdentifier", "demo", nil, t.TempDir())
+	if err := box.createUvDirectory(); err != nil {
+		t.Fatalf("Failed to create the uv directory: %v", err)
+	}
+	if err := os.WriteFile(box.InstalledUvExecutablePath(), []byte("stub"), 0755); err != nil {
+		t.Fatalf("Failed to write the stub uv executable: %v", err)
+	}
+	if err := box.installUvboxConfiguration(); err != nil {
+		t.Fatalf("Failed to install the saved configuration: %v", err)
+	}
+
+	// No bundle is required until one is configured.
+	if needed, err := box.NeedsInstall(); err != nil {
+		t.Fatalf("Failed to check readiness without a configured CA bundle: %v", err)
+	} else if needed {
+		t.Fatal("Expected the box to be ready without a configured CA bundle")
+	}
+
+	// A configured but missing bundle requires installation.
+	box.SetCertificatesBundlePath("custom.crt")
+	if needed, err := box.NeedsInstall(); err != nil {
+		t.Fatalf("Failed to check readiness with the configured CA bundle missing: %v", err)
+	} else if !needed {
+		t.Fatal("Expected installation to be required because the configured CA bundle is missing")
+	}
+
+	// Never replace an unexpected directory with the embedded bundle.
+	path := box.InstalledCertificatesBundleFilePath()
+	if err := os.Mkdir(path, 0755); err != nil {
+		t.Fatalf("Failed to create a directory at the CA bundle path: %v", err)
+	}
+	if _, err := box.NeedsInstall(); err == nil {
+		t.Errorf("Expected NeedsInstall to reject the directory at the CA bundle path %q", path)
+	}
+
+	// Remove the obstruction so Install can restore the missing bundle.
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("Failed to remove the directory at the CA bundle path: %v", err)
+	}
+
+	if err := box.Install(); err != nil {
+		t.Fatalf("Failed to restore the missing CA bundle: %v", err)
+	}
+
+	// The restored bundle should make the installation ready again.
+	if needed, err := box.NeedsInstall(); err != nil {
+		t.Fatalf("Failed to check readiness after restoring the CA bundle: %v", err)
+	} else if needed {
+		t.Fatal("Expected the box to be ready after restoring the CA bundle")
+	}
+}
+
+// TestInstallCertificatesBundleRejectsDanglingSymlink checks that installation cannot write through a dangling CA bundle link.
+func TestInstallCertificatesBundleRejectsDanglingSymlink(t *testing.T) {
+	// Prepare the configuration directory for a custom CA bundle.
+	box := GetBox("myIdentifier", "demo", nil, t.TempDir())
+	box.SetCertificatesBundlePath("custom.crt")
+	if err := box.createDedicatedConfigurationFolder(); err != nil {
+		t.Fatalf("Failed to create the configuration directory for the CA bundle symlink: %v", err)
+	}
+
+	// Point the bundle link at a missing file outside the configuration directory.
+	target := filepath.Join(t.TempDir(), "outside.crt")
+	if err := os.Symlink(target, box.InstalledCertificatesBundleFilePath()); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+
+	// Installation must reject the link rather than follow it.
+	if err := box.installCertificatesBundleIfNeeded(); err == nil {
+		t.Error("expected an error for a dangling bundle symlink")
+	}
+
+	// Verify that the external file was never created.
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("expected symlink target to remain missing, got %v", err)
+	}
+}
