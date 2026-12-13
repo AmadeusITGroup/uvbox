@@ -150,12 +150,14 @@ func (b *Box) commandsEnvironment() []string {
 // InstalledUvExecutablePath returns the path to the uv executable for the current installation.
 // It does not check if the file exists.
 func (b *Box) InstalledUvExecutablePath() string {
-	name := "uv"
-	if runtime.GOOS == "windows" {
-		name = "uv.exe"
-	}
+	return filepath.Join(b.dedicatedUvFolderPath(), uvExecutableName())
+}
 
-	return filepath.Join(b.dedicatedUvFolderPath(), name)
+func uvExecutableName() string {
+	if runtime.GOOS == "windows" {
+		return "uv.exe"
+	}
+	return "uv"
 }
 
 // InstalledUvboxConfigurationFilePath returns the path to the uvbox configuration file for the current installation.

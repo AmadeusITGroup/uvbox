@@ -131,16 +131,7 @@ func (b *Box) installUv() error {
 		return err
 	}
 
-	if err := b.installDownloadedUv(); err != nil {
-		return err
-	}
-
-	// Avoid to be disturbed by uv folder name which depends on the platform
-	if err := b.symlinkUvExecutable(); err != nil {
-		return err
-	}
-
-	return nil
+	return b.installDownloadedUv()
 }
 
 // installUvboxConfiguration installs uvbox configuration
@@ -172,13 +163,44 @@ func (b *Box) installCertificatesBundle() error {
 func (b *Box) uvInstalled() (bool, error) {
 	logger.Trace("Checking if uv is installed")
 
-	_, err := os.Stat(b.InstalledUvExecutablePath())
+	// Reject a redirected installation directory before looking inside it.
+	if err := checkUvDirectory(b.dedicatedUvFolderPath()); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+
+	// Check the executable itself without following a link. Only absence calls for installation.
+	info, err := os.Lstat(b.InstalledUvExecutablePath())
 	if os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
+
+	// Apply the same readiness checks as for a newly staged executable.
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return false, fmt.Errorf("installed uv is not a non-empty regular file")
+	}
+
 	return true, nil
+}
+
+// checkUvDirectory verifies that the uv installation directory exists and is not a symlink.
+func checkUvDirectory(dir string) error {
+	// Inspect the directory itself so a symlink cannot redirect installation.
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+
+	// Only a real directory can hold the staged and installed executables.
+	if !info.IsDir() {
+		return fmt.Errorf("expected a uv directory at %s", dir)
+	}
+
+	return nil
 }
 
 // uvboxConfigurationInstalled returns true if uvbox configuration is installed
@@ -249,20 +271,13 @@ func deleteFolderWithLogs(path string) error {
 	return nil
 }
 
-// installDownloadedUv extracts the embedded uv archive to the uv directory
+// installDownloadedUv stages the release only after download and checksum verification.
 func (b *Box) installDownloadedUv() error {
-	uvFolder := b.dedicatedUvFolderPath()
 	uvArchive, err := b.downloadUv()
 	if err != nil {
 		return fmt.Errorf("failed to download uv: %w", err)
 	}
-	return extractArchive(uvArchive, uvFolder)
-}
-
-// symlinkUvExecutable creates a symlink to the uv executable at the root of the uv folder
-func (b *Box) symlinkUvExecutable() error {
-	uvFolder := b.dedicatedUvFolderPath()
-	return symlinkExecutableAtRoot("uv", uvFolder)
+	return installUvArchive(uvArchive, b.dedicatedUvFolderPath())
 }
 
 // installEmbeddedUvboxConfiguration extracts the embedded uvbox configuration file to the configuration folder
@@ -298,46 +313,14 @@ func (b *Box) installEmbeddedCertificatesBundle() error {
 	return nil
 }
 
-// symlinkExecutableAtRoot creates a symlink of the searched executable name if found, at the root of the destination folder
-func symlinkExecutableAtRoot(executableName string, destination string) error {
-	unixExecutableName := strings.TrimSuffix(executableName, filepath.Ext(executableName))
-	windowsExecutableName := unixExecutableName + ".exe"
-	// Move uv and uvx to their parent parent folder
-	symlinkExecutables := func(path string, d os.DirEntry, err error) error {
-		// WalkDir can report an error without a directory entry.
-		if err != nil {
-			return err
-		}
-
-		if d.Type().IsRegular() {
-			if d.Name() == unixExecutableName || d.Name() == windowsExecutableName {
-				newPath := filepath.Join(destination, d.Name())
-				logger.Trace("Moving", logger.Args("name", d.Name(), "from", path, "to", newPath))
-				if err := os.Rename(path, newPath); err != nil {
-					return fmt.Errorf("failed to move %s to %s: %w", path, newPath, err)
-				}
-				return nil
-			}
-		}
-		return nil
-	}
-	if err := filepath.WalkDir(destination, symlinkExecutables); err != nil {
-		return err
-	}
-
-	// Check if symlink was created
-	_, unixErr := os.Stat(filepath.Join(destination, unixExecutableName))
-	_, windowsErr := os.Stat(filepath.Join(destination, windowsExecutableName))
-	if unixErr != nil && windowsErr != nil {
-		return fmt.Errorf("uv executable should be present and valid at: %s", executableName)
-	}
-
-	return nil
-}
-
 // extractArchive extracts an archive (zip or tar.gz) to a destination folder.
 // It uses mholt/archives which auto-detects the archive format from the content.
 func extractArchive(source []byte, destination string) error {
+	return extractArchiveInto(source, destination, false)
+}
+
+// Both paths visit every entry and read every regular payload through copyArchiveEntry.
+func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
 	ctx := context.Background()
 	reader := bytes.NewReader(source)
 
@@ -371,11 +354,17 @@ func extractArchive(source []byte, destination string) error {
 			return fmt.Errorf("invalid file path (path traversal attempt): %s", f.NameInArchive)
 		}
 
+		// Downloaded releases have a stricter policy than general extraction.
+		if uvOnly {
+			return stageUvEntry(root, f)
+		}
+
 		// Root accepts only permission bits, not archive type flags.
 		if f.IsDir() {
 			return root.MkdirAll(targetPath, f.Mode().Perm())
 		}
 
+		// Archives may omit directory entries for nested files and links.
 		parent := filepath.Dir(targetPath)
 		if err := root.MkdirAll(parent, 0755); err != nil {
 			return fmt.Errorf("failed to create parent directory for %s: %w", targetPath, err)
@@ -388,10 +377,14 @@ func extractArchive(source []byte, destination string) error {
 			if os.IsPathSeparator(link[0]) || filepath.VolumeName(link) != "" || !filepath.IsLocal(relative) {
 				return fmt.Errorf("invalid symlink target for %s: %s", targetPath, link)
 			}
+
+			// Check existing links along the path, allowing targets that appear later.
 			_, statErr := root.Stat(relative)
 			if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 				return fmt.Errorf("invalid symlink target for %s: %w", targetPath, statErr)
 			}
+
+			// Preserve the relative target and flag unresolved links for a final check.
 			if err := root.Symlink(link, targetPath); err != nil {
 				return err
 			}
@@ -401,18 +394,14 @@ func extractArchive(source []byte, destination string) error {
 			return nil
 		}
 
-		// Handle regular files: open from archive, create on disk, copy contents
-		rc, err := f.Open()
-		if err != nil {
-			return fmt.Errorf("failed to open file in archive: %w", err)
-		}
-		defer rc.Close()
-
+		// Handle regular files inside the extraction root.
 		outFile, err := root.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode().Perm())
 		if err != nil {
 			return fmt.Errorf("failed to create file %s: %w", targetPath, err)
 		}
-		_, copyErr := io.Copy(outFile, rc)
+
+		// Check for delayed write errors on close before restoring metadata.
+		copyErr := copyArchiveEntry(outFile, f)
 		if err := errors.Join(copyErr, outFile.Close()); err != nil {
 			return fmt.Errorf("failed to write file contents to %s: %w", targetPath, err)
 		}
@@ -425,6 +414,7 @@ func extractArchive(source []byte, destination string) error {
 		return nil
 	}
 
+	// Keep the extraction error while checking any links already created.
 	err = extractor.Extract(ctx, stream, handler)
 
 	// Later entries can change how a forward link resolves, even on partial extraction.
@@ -438,6 +428,18 @@ func extractArchive(source []byte, destination string) error {
 	}
 
 	return nil
+}
+
+// copyArchiveEntry reads the full payload even when the caller discards it.
+func copyArchiveEntry(dst io.Writer, f archives.FileInfo) error {
+	rc, err := f.Open()
+	if err != nil {
+		return fmt.Errorf("failed to open file in archive: %w", err)
+	}
+
+	// Surface integrity errors reported while reading or closing the entry.
+	_, copyErr := io.Copy(dst, rc)
+	return errors.Join(copyErr, rc.Close())
 }
 
 func (b *Box) determineUvDownloadURL() (string, error) {
