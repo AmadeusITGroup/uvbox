@@ -42,8 +42,25 @@ jobs:
       - name: Run linters
         run: mise run lint
 
+      - name: Check wheel tags and binary verification
+        run: mise exec -- python -B -m unittest discover -s pypi/uvbox
+
       - name: Run tests
+        id: tests
+        env:
+          GOFLAGS: -artifacts
         run: mise run ci
+
+      - name: Upload failed extraction fixtures
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: extraction-fixtures-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            boxer/_artifacts/**/synthetic-demo.zip
+            boxer/_artifacts/**/synthetic-demo.tar.gz
+          if-no-files-found: ignore
+          retention-days: 1
 
   e2e:
     name: End-to-end ${{ matrix.mode }} (${{ matrix.target.os }} / ${{ matrix.target.arch }})
