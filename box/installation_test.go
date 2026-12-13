@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -53,6 +55,7 @@ script = "probe"
 [uv]
 mirror = "%s"
 version = "0.11.6"
+verify-checksum = false
 `, server))
 
 		launchEvent(server, "/ready")
@@ -216,6 +219,9 @@ func checkConcurrentLaunch(t *testing.T, damaged bool) {
 	if downloads, installs := counts.downloads.Load(), counts.installs.Load(); downloads != want || installs != want {
 		t.Fatalf("downloads=%d installs=%d, want %d each", downloads, installs, want)
 	}
+	if got := counts.checksums.Load(); got != 0 {
+		t.Fatalf("verify-checksum=false requested %d checksums", got)
+	}
 	if runs := counts.runs.Load(); runs != count {
 		t.Fatalf("application runs=%d, want %d", runs, count)
 	}
@@ -224,6 +230,7 @@ func checkConcurrentLaunch(t *testing.T, damaged bool) {
 // launchCounts records events from concurrent HTTP handlers.
 type launchCounts struct {
 	downloads atomic.Int32
+	checksums atomic.Int32
 	installs  atomic.Int32
 	failures  atomic.Int32
 	runs      atomic.Int32
@@ -260,6 +267,13 @@ func newLaunchTestServer(ctx context.Context, archive []byte, count int32) (*htt
 			waitForAll(ctx, w, &counts.runs, count, finish)
 
 		default:
+			// Serve a sidecar without counting it as a second archive download.
+			if strings.HasSuffix(r.URL.Path, ".sha256") {
+				counts.checksums.Add(1)
+				_, _ = fmt.Fprintf(w, "%x\n", sha256.Sum256(archive))
+				return
+			}
+
 			// Tests assert the expected download count after all launches.
 			counts.downloads.Add(1)
 			_, _ = w.Write(archive)

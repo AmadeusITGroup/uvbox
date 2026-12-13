@@ -48,6 +48,7 @@ type UvConfiguration struct {
 	Mirror          string
 	Environment     []string
 	DownloadTimeout timeout `toml:"download-timeout"`
+	VerifyChecksum  *bool   `toml:"verify-checksum"`
 }
 
 func loadConfiguration() (Configuration, error) {
@@ -147,6 +148,11 @@ func (c Configuration) CertificatesBundlePath() string {
 
 func (c Configuration) UvVersion() string {
 	return c.Uv.Version
+}
+
+// UvChecksumVerificationEnabled defaults to true unless explicitly disabled.
+func (c Configuration) UvChecksumVerificationEnabled() bool {
+	return c.Uv.VerifyChecksum == nil || *c.Uv.VerifyChecksum
 }
 
 func (c Configuration) UvMirror() string {

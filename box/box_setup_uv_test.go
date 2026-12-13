@@ -117,10 +117,15 @@ func TestCanCleanUvCache(t *testing.T) {
 		t.Fatalf("clear cache for %s: %v", box.PackageName, err)
 	}
 
-	if _, err := os.Stat(cachePath); err == nil {
-		t.Fatalf("expected cache folder %s to be removed", cachePath)
-	} else if !os.IsNotExist(err) {
+	// uv 0.13.5 retains the cache lock; older versions remove the directory.
+	entries, err := os.ReadDir(cachePath)
+	if err != nil && !os.IsNotExist(err) {
 		t.Fatalf("check cache after cleanup: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != ".lock" || !entry.Type().IsRegular() {
+			t.Errorf("unexpected cache entry after cleanup: %s", entry.Name())
+		}
 	}
 }
 

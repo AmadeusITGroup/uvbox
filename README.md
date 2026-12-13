@@ -188,7 +188,9 @@ path = "./ca-bundle.crt"
 
 [uv]
 # Optional: Specify which uv version to use
-version = "0.11.6"
+version = "0.13.5"
+# Verify the downloaded uv archive before extraction (enabled by default)
+verify-checksum = true
 # Optional: Use a mirror for downloading uv itself
 mirror = "https://mirror.example.com/uv/releases/download"
 # Configure uv runtime behavior with environment variables
@@ -235,12 +237,17 @@ The legacy `[certs]` and `[tool.uvbox.certs]` names still work. If both spelling
 The binary automatically sets `REQUESTS_CA_BUNDLE` and `SSL_CERT_FILE` environment variables.
 
 #### `[uv]`
-Configure uv installation and behavior.
+Configure uv installation and behavior. Use `[tool.uvbox.uv]` in `pyproject.toml`.
 
-- **`version`** — Specific uv version to download and use (e.g., `"0.11.6"`)
+- **`version`** — Specific uv version to download and use (default `"0.13.5"`).
+- **`verify-checksum`** — Verify the uv archive against its SHA-256 checksum before extraction (default `true`). A missing, invalid or mismatched checksum stops installation.
 - **`mirror`** — Alternative download URL for uv releases (e.g., `"https://mirror.example.com/uv/releases/download"`)
-- **`download-timeout`** — Time allowed to download the uv archive (default `"5m"`). This does not change how long uv waits for Python or package downloads.
+- **`download-timeout`** — Time allowed for each download (uv archive and checksum separately, default `"5m"`). This does not change how long uv waits for Python or package downloads.
 - **`environment`** — Array of environment variables to set for uv runtime behavior
+
+Mirrors must serve the checksum at the archive URL with `.sha256` appended. The file must contain one hexadecimal SHA-256 digest, optionally followed by the archive filename with or without a leading `*`. If a trusted mirror or older release lacks checksums, `verify-checksum = false` skips this integrity check.
+
+This check detects corruption during download. It cannot detect a compromised mirror that replaces both the archive and its checksum. Existing uv installations are reused without rechecking or upgrading them.
 
 See [uv's documentation](https://docs.astral.sh/uv/configuration/environment/) for available environment variables.
 

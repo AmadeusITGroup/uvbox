@@ -98,6 +98,7 @@ type UvConfiguration struct {
 	Mirror          string
 	Environment     []string
 	DownloadTimeout timeout `toml:"download-timeout,omitempty"`
+	VerifyChecksum  *bool   `toml:"verify-checksum,omitempty"`
 }
 
 func loadPyprojectTOML(filePath string) (PyProjectConfiguration, error) {
