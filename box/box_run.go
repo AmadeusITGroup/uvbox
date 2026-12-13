@@ -10,19 +10,9 @@ import (
 
 // Run forwards args to the installed application script.
 func (b *Box) Run(script string, args []string) (int, error) {
-	// Resolve the script inside tools-bin so Windows can add .exe without searching PATH.
-	path := filepath.Join(b.uvToolBinDirPath(), script)
-	executable, err := exec.LookPath(path)
+	executable, err := b.resolveScript(script)
 	if err != nil {
-		// A missing entry point can mean a wrong script name or a damaged installation.
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
-			return 1, fmt.Errorf(
-				"cannot find %q for package %q; check the configured script or the package installation: %w",
-				script, b.PackageName, err,
-			)
-		}
-
-		return 1, fmt.Errorf("check script %q: %w", script, err)
+		return 1, err
 	}
 
 	// Forward the application's exit status separately from launcher errors.
@@ -32,6 +22,25 @@ func (b *Box) Run(script string, args []string) (int, error) {
 	}
 
 	return code, nil
+}
+
+// resolveScript lets Windows add .exe without searching PATH.
+func (b *Box) resolveScript(script string) (string, error) {
+	path := filepath.Join(b.uvToolBinDirPath(), script)
+	executable, err := exec.LookPath(path)
+	if err != nil {
+		// A missing entry point can mean a wrong script name or a damaged installation.
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
+			return "", fmt.Errorf(
+				"cannot find %q for package %q; check the configured script or the package installation: %w",
+				script, b.PackageName, err,
+			)
+		}
+
+		return "", fmt.Errorf("check script %q: %w", script, err)
+	}
+
+	return executable, nil
 }
 
 // RunUv forwards args to the box's own uv executable.
