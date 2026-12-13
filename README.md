@@ -410,6 +410,15 @@ See the [`examples/`](./examples) directory for complete working examples:
 
 We welcome contributions!
 
+From the repository root, generate the launcher files before embedding them in the builder:
+
+```sh
+(cd box && go generate && go test -short ./...)
+(cd boxer && go generate && go test -short ./...)
+```
+
+Short mode skips tests that install uv or Python packages. Tests using local HTTP servers still run. With Go dependencies cached, the short suite needs no internet access. Omit `-short` to run the full suite, as CI does.
+
 ## Acknowledgments
 
 Heavily inspired by the excellent [pyapp](https://github.com/ofek/pyapp) project. Built with:
