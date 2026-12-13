@@ -45,10 +45,16 @@ func launch() (int, error) {
 		return runHiddenCLI(box, cfg)
 	}
 
-	if err := ensureBoxInstalled(box); err != nil {
-		return 1, err
-	}
-	if err := ensurePackageInstalled(box, cfg); err != nil {
+	// Check both components after waiting: another launcher may have installed
+	// them already. Release the lock before running the application.
+	err = box.withInstallationLock(func() error {
+		if err := ensureBoxInstalled(box); err != nil {
+			return err
+		}
+
+		return ensurePackageInstalled(box, cfg)
+	})
+	if err != nil {
 		return 1, err
 	}
 
