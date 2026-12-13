@@ -180,7 +180,7 @@ func trimReaderContent(reader io.Reader) (string, error) {
 }
 
 func trimText(text string) string {
-	firstLine := strings.Split(text, "\n")[0]
+	firstLine, _, _ := strings.Cut(text, "\n")
 	return strings.Trim(firstLine, "\n\r\t\b ")
 }
 

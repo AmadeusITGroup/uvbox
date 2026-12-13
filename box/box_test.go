@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -428,14 +429,7 @@ func TestCommandsEnvironmentPreservesNonPythonVariables(t *testing.T) {
 	env := box.commandsEnvironment()
 
 	// Check that MY_CUSTOM_VAR is present
-	found := false
-	for _, e := range env {
-		if e == "MY_CUSTOM_VAR="+testValue {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !slices.Contains(env, "MY_CUSTOM_VAR="+testValue) {
 		t.Fatal("MY_CUSTOM_VAR should have been preserved in the environment")
 	}
 }

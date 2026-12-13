@@ -51,8 +51,7 @@ func TestPackageLookupPreservesPathError(t *testing.T) {
 	box := GetBox("test", "demo", nil, "invalid\x00home")
 	_, err := box.IsPackageInstalled()
 
-	var pathErr *os.PathError
-	if !errors.As(err, &pathErr) {
+	if _, ok := errors.AsType[*os.PathError](err); !ok {
 		t.Fatalf("expected a path error, got %v", err)
 	}
 }

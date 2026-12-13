@@ -218,10 +218,7 @@ func filterOutPythonEnvironmentVariables(env []string) (filtered []string, remov
 	filtered = []string{}
 	removed = []string{}
 	for _, e := range env {
-		key := e
-		if idx := strings.Index(e, "="); idx != -1 {
-			key = e[:idx]
-		}
+		key, _, _ := strings.Cut(e, "=")
 
 		if strings.HasPrefix(key, "UV_") || key == "VIRTUAL_ENV" || key == "PYTHONPATH" {
 			removed = append(removed, key)

@@ -16,8 +16,7 @@ func TestLoadConfigurationPreservesDecodeError(t *testing.T) {
 	embeddedConfigurationFile = []byte("[package")
 	_, err := loadConfiguration()
 
-	var decodeErr *toml.DecodeError
-	if !errors.As(err, &decodeErr) {
+	if _, ok := errors.AsType[*toml.DecodeError](err); !ok {
 		t.Fatalf("expected a TOML decode error, got %v", err)
 	}
 }
