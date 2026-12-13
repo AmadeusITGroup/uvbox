@@ -316,11 +316,12 @@ func (b *Box) installEmbeddedCertificatesBundle() error {
 // extractArchive extracts an archive (zip or tar.gz) to a destination folder.
 // It uses mholt/archives which auto-detects the archive format from the content.
 func extractArchive(source []byte, destination string) error {
-	return extractArchiveInto(source, destination, false)
+	return defaultUvArchiveBudget().extractInto(source, destination, false)
 }
 
-// Both paths visit every entry and read every regular payload through copyArchiveEntry.
-func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
+// extractInto charges all regular files to one budget, including companion
+// files discarded when staging only uv.
+func (budget uvArchiveBudget) extractInto(source []byte, destination string, uvOnly bool) error {
 	ctx := context.Background()
 	reader := bytes.NewReader(source)
 
@@ -346,9 +347,13 @@ func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
 	}
 	defer root.Close()
 
-	// Reject absolute paths and entries naming the destination itself.
 	var forwardLinks []string
 	handler := func(_ context.Context, f archives.FileInfo) error {
+		if err := budget.acceptEntry(f.Size()); err != nil {
+			return err
+		}
+
+		// Reject absolute paths and entries naming the destination itself.
 		targetPath := filepath.Clean(f.NameInArchive)
 		if targetPath == "." || !filepath.IsLocal(f.NameInArchive) {
 			return fmt.Errorf("invalid file path (path traversal attempt): %s", f.NameInArchive)
@@ -356,7 +361,7 @@ func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
 
 		// Downloaded releases have a stricter policy than general extraction.
 		if uvOnly {
-			return stageUvEntry(root, f)
+			return budget.stageUvEntry(root, f)
 		}
 
 		// Root accepts only permission bits, not archive type flags.
@@ -401,7 +406,7 @@ func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
 		}
 
 		// Check for delayed write errors on close before restoring metadata.
-		copyErr := copyArchiveEntry(outFile, f)
+		copyErr := budget.copyArchiveEntry(outFile, f)
 		if err := errors.Join(copyErr, outFile.Close()); err != nil {
 			return fmt.Errorf("failed to write file contents to %s: %w", targetPath, err)
 		}
@@ -431,14 +436,14 @@ func extractArchiveInto(source []byte, destination string, uvOnly bool) error {
 }
 
 // copyArchiveEntry reads the full payload even when the caller discards it.
-func copyArchiveEntry(dst io.Writer, f archives.FileInfo) error {
+func (budget *uvArchiveBudget) copyArchiveEntry(dst io.Writer, f archives.FileInfo) error {
 	rc, err := f.Open()
 	if err != nil {
 		return fmt.Errorf("failed to open file in archive: %w", err)
 	}
 
 	// Surface integrity errors reported while reading or closing the entry.
-	_, copyErr := io.Copy(dst, rc)
+	copyErr := budget.copyFile(dst, rc)
 	return errors.Join(copyErr, rc.Close())
 }
 
@@ -483,18 +488,7 @@ func (b *Box) determineUvDownloadURL() (string, error) {
 }
 
 func downloadArchiveContent(client *http.Client, url string) ([]byte, error) {
-	body, err := fetch(client, "uv archive", url)
-	if err != nil {
-		return nil, err
-	}
-	defer body.Close()
-
-	content, err := io.ReadAll(body)
-	if err != nil {
-		return content, fmt.Errorf("failed to read response content: %w", err)
-	}
-
-	return content, nil
+	return downloadUvArchive(client, url, maxUvDownload)
 }
 
 func (b *Box) downloadUv() ([]byte, error) {

@@ -249,6 +249,8 @@ Mirrors must serve the checksum at the archive URL with `.sha256` appended. The 
 
 This check detects corruption during download. It cannot detect a compromised mirror that replaces both the archive and its checksum. Existing uv installations are reused without rechecking or upgrading them.
 
+Installation stops if the uv archive exceeds **64 MiB** downloaded, **128 MiB** per extracted file, **256 MiB** of extracted file contents in total, or **128 entries** (including directories). These limits also apply to older releases and custom mirrors, even with `verify-checksum = false`. The expanded-byte limits cover file contents copied by the launcher. They do not cap total memory or CPU use: the archive library can allocate buffers, parse metadata and decompress skipped contents outside that accounting.
+
 See [uv's documentation](https://docs.astral.sh/uv/configuration/environment/) for available environment variables.
 
 ### Config File Discovery

@@ -35,7 +35,7 @@ func installUvArchive(source []byte, destination string) error {
 	defer root.RemoveAll(filepath.Base(stage))
 
 	// Do not publish even a valid candidate if a later archive entry fails.
-	if err := extractArchiveInto(source, stage, true); err != nil {
+	if err := defaultUvArchiveBudget().extractInto(source, stage, true); err != nil {
 		return err
 	}
 
@@ -66,7 +66,7 @@ func installUvArchive(source []byte, destination string) error {
 }
 
 // stageUvEntry checks one archive entry and saves only the uv executable for this platform.
-func stageUvEntry(root *os.Root, f archives.FileInfo) error {
+func (budget *uvArchiveBudget) stageUvEntry(root *os.Root, f archives.FileInfo) error {
 	// Accept flat and nested releases without using archive names for disk writes.
 	entry := strings.TrimPrefix(f.NameInArchive, "./")
 	if f.IsDir() {
@@ -90,7 +90,7 @@ func stageUvEntry(root *os.Root, f archives.FileInfo) error {
 	// Consume companion files too, so integrity errors and byte accounting apply.
 	name := uvExecutableName()
 	if filepath.Base(entry) != name {
-		return copyArchiveEntry(io.Discard, f)
+		return budget.copyArchiveEntry(io.Discard, f)
 	}
 
 	// Exclusive creation rejects duplicate candidates. Ignore archive permissions.
@@ -98,6 +98,6 @@ func stageUvEntry(root *os.Root, f archives.FileInfo) error {
 	if err != nil {
 		return fmt.Errorf("create staged uv: %w", err)
 	}
-	copyErr := copyArchiveEntry(out, f)
+	copyErr := budget.copyArchiveEntry(out, f)
 	return errors.Join(copyErr, out.Close())
 }
