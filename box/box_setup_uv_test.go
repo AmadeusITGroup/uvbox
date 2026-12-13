@@ -162,8 +162,8 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 		{"version", []string{"--version"}, 0, "uv "},
 		{"wrapper help", []string{"--help"}, 0, "Run uv executable with the isolated environment"},
 		{"short wrapper help", []string{"-h"}, 0, "Run uv executable with the isolated environment"},
-		{"uv help", []string{"--", "--help"}, 0, "Usage: uv "},
-		{"subcommand help", []string{"tool", "list", "--help"}, 0, "Usage: uv tool list"},
+		{"uv help", []string{"--", "--help"}, 0, "[OPTIONS] <COMMAND>"},
+		{"subcommand help", []string{"tool", "list", "--help"}, 0, "tool list [OPTIONS]"},
 		{"invalid command", []string{"--", "invalid-uvbox-command"}, 2, "invalid-uvbox-command"},
 		{"invalid flag", []string{"tool", "list", "--invalid-uvbox-flag"}, 2, "--invalid-uvbox-flag"},
 	}
