@@ -146,25 +146,33 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Both cases share one real uv installation. No Python package is needed.
+	// All cases share one real uv installation. No Python package is needed.
 	home := t.TempDir()
 	cfg := Configuration{Package: PackageConfiguration{Name: "demo", Script: "demo"}}
 	installedTestBox(t, home, cfg.ComputeIdentifier(), cfg.PackageName())
 
 	tests := []struct {
 		name     string
-		arg      string
+		args     []string
 		wantCode int
+		contains string
 	}{
-		{name: "version succeeds", arg: "--version", wantCode: 0},
-		{name: "invalid command forwards uv error", arg: "invalid-uvbox-command", wantCode: 2},
+		{"tool flags", []string{"tool", "list", "--show-paths"}, 0, ""},
+		{"legacy separator", []string{"--", "tool", "list", "--show-paths"}, 0, ""},
+		{"version", []string{"--version"}, 0, "uv "},
+		{"wrapper help", []string{"--help"}, 0, "Run uv executable with the isolated environment"},
+		{"short wrapper help", []string{"-h"}, 0, "Run uv executable with the isolated environment"},
+		{"uv help", []string{"--", "--help"}, 0, "[OPTIONS] <COMMAND>"},
+		{"subcommand help", []string{"tool", "list", "--help"}, 0, "tool list [OPTIONS]"},
+		{"invalid command", []string{"--", "invalid-uvbox-command"}, 2, "invalid-uvbox-command"},
+		{"invalid flag", []string{"tool", "list", "--invalid-uvbox-flag"}, 2, "--invalid-uvbox-flag"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// The first separator ends Go test flags. The second passes flags through Cobra to uv.
-			cmd := exec.Command(testBinary, "-test.run=^TestCanInvokeManualUvCommand$", "--",
-				"self", "uv", "--", tc.arg)
+			// End Go test flags before passing the launcher its exact arguments.
+			args := []string{"-test.run=^TestCanInvokeManualUvCommand$", "--", "self", "uv"}
+			cmd := exec.Command(testBinary, append(args, tc.args...)...)
 			cmd.Env = append(os.Environ(), homeEnv+"="+home)
 
 			output, err := cmd.CombinedOutput()
@@ -173,7 +181,10 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 			}
 
 			if got := cmd.ProcessState.ExitCode(); got != tc.wantCode {
-				t.Fatalf("self uv %s exited with %d, want %d\n%s", tc.arg, got, tc.wantCode, output)
+				t.Fatalf("self uv %q exited with %d, want %d\n%s", tc.args, got, tc.wantCode, output)
+			}
+			if !strings.Contains(string(output), tc.contains) {
+				t.Fatalf("expected %q in output:\n%s", tc.contains, output)
 			}
 		})
 	}

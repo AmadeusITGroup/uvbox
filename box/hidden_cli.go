@@ -74,10 +74,20 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 	// A forwarded uv command can launch this box again. Holding the lock
 	// across arbitrary user commands could deadlock the nested launch.
 	var uvCmd = &cobra.Command{
-		Use:   "uv",
-		Short: "Run uv executable with the isolated environment",
-		Args:  cobra.ArbitraryArgs,
+		Use:                "uv",
+		Short:              "Run uv executable with the isolated environment",
+		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Only standalone help belongs to the launcher.
+			if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+				return cmd.Help()
+			}
+
+			// Consume the optional launcher separator, never uv's own separators.
+			if len(args) > 0 && args[0] == "--" {
+				args = args[1:]
+			}
+
 			var err error
 			exitCode, err = b.RunUv(args)
 			if err != nil {
