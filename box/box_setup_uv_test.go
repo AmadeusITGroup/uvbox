@@ -191,9 +191,9 @@ func TestCanInvokeManualUvCommand(t *testing.T) {
 }
 
 func TestMissingUvDirectoryReturnsError(t *testing.T) {
-	// WalkDir reports a missing root with a nil directory entry.
+	// Staging requires the installation directory to exist.
 	missing := filepath.Join(t.TempDir(), "missing")
-	err := symlinkExecutableAtRoot("uv", missing)
+	err := installUvArchive(nil, missing)
 
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected a missing directory error, got %v", err)
