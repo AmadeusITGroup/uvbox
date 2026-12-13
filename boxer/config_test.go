@@ -737,3 +737,54 @@ certs.path = "b.crt"`,
 		})
 	}
 }
+
+// TestVerifyChecksumEmbeddedConfiguration checks that embedding preserves all three
+// verify-checksum states in both supported configuration formats.
+func TestVerifyChecksumEmbeddedConfiguration(t *testing.T) {
+	files := []struct {
+		filename string
+		table    string
+	}{
+		{"uvbox.toml", "[uv]"},
+		{"pyproject.toml", "[tool.uvbox.uv]"},
+	}
+
+	for _, tc := range files {
+		for _, value := range []string{"omitted", "true", "false"} {
+			t.Run(tc.filename+"/"+value, func(t *testing.T) {
+				// Load the setting from the source configuration.
+				input := tc.table + "\n"
+				if value != "omitted" {
+					input += "verify-checksum = " + value
+				}
+				_, path := testDirectoryWithFileContent(t, tc.filename, input)
+				config, err := loadConfigurationFromFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				// Embed the configuration in a fresh box repository.
+				repo := t.TempDir()
+				var b builder
+				if err := b.insertFilesIntoBoxRepository(repo, config); err != nil {
+					t.Fatal(err)
+				}
+
+				// Read back the generated uvbox.toml.
+				embedded, err := loadConfigurationFromUvboxTOML(filepath.Join(repo, "uvbox.toml"))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				// An omitted setting must remain distinct from explicit false.
+				got := embedded.Uv.VerifyChecksum
+				switch {
+				case value == "omitted" && got != nil:
+					t.Errorf("verify-checksum = %t, want omitted", *got)
+				case value != "omitted" && (got == nil || *got != (value == "true")):
+					t.Errorf("embedded configuration did not preserve verify-checksum = %s", value)
+				}
+			})
+		}
+	}
+}

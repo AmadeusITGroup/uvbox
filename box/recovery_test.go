@@ -86,6 +86,9 @@ func TestLaunchRecoversMissingScript(t *testing.T) {
 	if _, err := os.Stat(sentinel); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("old installation marker: got %v, want not found", err)
 	}
+	if got := counts.checksums.Load(); got != 2 {
+		t.Fatalf("uv checksums = %d, want one per download by default", got)
+	}
 	if got := counts.downloads.Load(); got != 2 {
 		t.Fatalf("uv downloads = %d, want initial download and one recovery", got)
 	}

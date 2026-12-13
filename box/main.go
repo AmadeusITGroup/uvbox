@@ -36,6 +36,7 @@ func launch() (int, error) {
 		cfg.httpClients(),
 	)
 
+	box.VerifyUvChecksum = cfg.UvChecksumVerificationEnabled()
 	box.SetUvVersion(cfg.UvVersion())
 	box.SetUvInstallationReleasesMirror(cfg.UvMirror())
 	box.SetCertificatesBundlePath(cfg.CertificatesBundlePath())

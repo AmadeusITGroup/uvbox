@@ -39,6 +39,7 @@ type Box struct {
 	UvExtraEnviron               []string
 	UvInstallationReleasesMirror string
 	UvVersion                    string
+	VerifyUvChecksum             bool
 }
 
 // GetBox returns a new Box instance with the given identifier and home path.
@@ -56,6 +57,7 @@ func newBox(identifier, packageName string, uvExtraEnviron []string, homePath st
 		UvExtraEnviron:               uvExtraEnviron,
 		UvInstallationReleasesMirror: "",
 		UvVersion:                    "",
+		VerifyUvChecksum:             true,
 	}
 
 	logger.Debug("Configured box", logger.Args(

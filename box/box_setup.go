@@ -426,7 +426,7 @@ func extractArchive(source []byte, destination string) error {
 
 func (b *Box) determineUvDownloadURL() (string, error) {
 	baseReleasesURL := "https://github.com/astral-sh/uv/releases/download"
-	baseVersion := "0.11.6"
+	baseVersion := "0.13.5"
 
 	releasesURL := ""
 	version := ""
@@ -488,6 +488,13 @@ func (b *Box) downloadUv() ([]byte, error) {
 	content, err := downloadArchiveContent(b.clients.archive, url)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to download uv: %w", err)
+	}
+
+	// Verify the exact bytes that will be passed to the extractor.
+	if b.VerifyUvChecksum {
+		if err := verifyUvChecksum(b.clients.archive, url, content); err != nil {
+			return nil, fmt.Errorf("verify uv archive: %w", err)
+		}
 	}
 
 	logger.Trace("Downloaded UV", logger.Args("Length", len(content)))
