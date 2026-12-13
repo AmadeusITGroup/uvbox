@@ -5,13 +5,14 @@ Build script for creating Python wheels containing Go binaries.
 This script builds Python wheels that include pre-built Go binaries as console scripts.
 It is designed for integration with GoReleaser, which provides the pre-built binaries.
 
-The script is generic and can be used for any Go binary project by specifying the
-binary name as a command-line argument.
+Only boxer binaries built for the requested wheel target are accepted.
 
 Inspired by python-nfpm: https://gitlab.com/vmeurisse/python-nfpm
 """
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,40 @@ from utils import (
 )
 
 
+def verify_boxer(binary_path: Path, platform: Platform) -> None:
+    """Inspect the shipped binary without executing it on the build host."""
+    info = json.loads(
+        subprocess.check_output(["go", "version", "-m", "-json", str(binary_path)])
+    )
+    entry = "github.com/AmadeusITGroup/uvbox/boxer"
+    if info.get("Path") != entry:
+        raise ValueError(
+            f"{binary_path}: expected Path {entry}, got {info.get('Path')!r}"
+        )
+
+    version = info.get("GoVersion")
+    # Go may append toolchain experiments, e.g. go1.27.5-X:nodwarf5.
+    match = re.fullmatch(r"go(\d+)\.(\d+)(?:\.\d+)?(?:-\S+)?", str(version))
+    if not match or tuple(map(int, match.groups())) < (1, 27):
+        raise ValueError(
+            f"{binary_path}: expected GoVersion >= go1.27, got {version!r}"
+        )
+
+    # The wheel tag must match the binary, not just the requested build target.
+    settings = {item["Key"]: item.get("Value") for item in info.get("Settings", [])}
+    expected = {
+        "GOOS": platform.go_os,
+        "GOARCH": platform.go_arch,
+        "CGO_ENABLED": "0",
+    }
+    for key, value in expected.items():
+        if settings.get(key) != value:
+            raise ValueError(
+                f"{binary_path}: expected {key}={value}, got {settings.get(key)!r}"
+            )
+    print(f"Verified {binary_path} for {platform}: GoVersion={version}")
+
+
 def build_python_wheel(
     binary_path: Path, platform: Platform, version: str, binary_name: str
 ) -> None:
@@ -44,6 +79,9 @@ def build_python_wheel(
     Raises:
         subprocess.CalledProcessError: If the wheel build process fails
     """
+    # Reject mismatches before removing any previous build output.
+    verify_boxer(binary_path, platform)
+
     # Create platform-specific build directory
     wheel_build_dir = BUILD_DIR / f"wheel_{platform.go_os}_{platform.go_arch}"
     if wheel_build_dir.exists():
