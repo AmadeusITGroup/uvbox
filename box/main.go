@@ -77,7 +77,6 @@ func launch() (int, error) {
 // ensureBoxInstalled prepares the isolated environment before we ask uv
 // which Python packages are installed.
 func ensureBoxInstalled(box *Box) error {
-	// Reuse the box when both uv and the saved uvbox configuration exist.
 	needsInstall, err := box.NeedsInstall()
 	if err != nil {
 		return fmt.Errorf("check box installation: %w", err)

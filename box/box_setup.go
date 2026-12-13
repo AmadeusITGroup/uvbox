@@ -32,6 +32,16 @@ func (b *Box) NeedsInstall() (bool, error) {
 		return true, nil
 	}
 
+	// Only boxes configured to use a custom CA bundle need it to launch.
+	if b.CertificatesBundle != "" {
+		installed, err := b.certificatesBundleInstalled()
+		if err != nil {
+			return false, err
+		}
+
+		return !installed, nil
+	}
+
 	return false, nil
 }
 
@@ -185,14 +195,23 @@ func (b *Box) uvboxConfigurationInstalled() (bool, error) {
 	return true, nil
 }
 
+// certificatesBundleInstalled reports whether the bundle exists and rejects
+// non-regular files when the box is configured to use the bundle.
 func (b *Box) certificatesBundleInstalled() (bool, error) {
 	logger.Trace("Checking if certificates bundle file is installed")
 
-	_, err := os.Stat(b.InstalledCertificatesBundleFilePath())
+	// Only a missing bundle calls for installation. Propagate other filesystem errors.
+	path := b.InstalledCertificatesBundleFilePath()
+	info, err := os.Stat(path)
 	if os.IsNotExist(err) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("error while getting certificates bundle file metadata: %w", err)
+	}
+
+	// Never replace a directory or special file at the configured bundle path.
+	if b.CertificatesBundle != "" && !info.Mode().IsRegular() {
+		return false, fmt.Errorf("configured CA bundle %s is not a regular file", path)
 	}
 
 	return true, nil
@@ -260,8 +279,20 @@ func (b *Box) installEmbeddedUvboxConfiguration() error {
 func (b *Box) installEmbeddedCertificatesBundle() error {
 	destination := b.InstalledCertificatesBundleFilePath()
 
-	if err := os.WriteFile(destination, embeddedCertificatesBundle, 0644); err != nil {
-		return fmt.Errorf("error while writing %s: %w", destination, err)
+	// Stat also reports a dangling symlink as missing. Never write through it.
+	file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return fmt.Errorf("error while creating %s: %w", destination, err)
+	}
+
+	// Check both operations because a write failure can surface on close.
+	_, writeErr := file.Write(embeddedCertificatesBundle)
+	closeErr := file.Close()
+
+	// Remove a partial bundle so it cannot pass the next readiness check.
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		removeErr := os.Remove(destination)
+		return fmt.Errorf("error while writing %s: %w", destination, errors.Join(err, removeErr))
 	}
 
 	return nil
