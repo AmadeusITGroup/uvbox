@@ -19,6 +19,9 @@ import (
 	"github.com/adrg/xdg"
 )
 
+// Distinguish the application's exit status from a launcher failure (1).
+const testAppExitCode = 42
+
 // TestMain lets the first-launch test reuse the test binary as the launcher,
 // downloaded uv, and installed app. Other tests run normally.
 func TestMain(m *testing.M) {
@@ -38,6 +41,9 @@ func TestMain(m *testing.M) {
 
 	case "probe", "probe.exe":
 		launchEvent(server, "/run")
+		if os.Getenv("UVBOX_TEST_APP_FAILURE") != "" {
+			os.Exit(testAppExitCode)
+		}
 
 	default:
 		xdg.DataHome = os.Getenv("UVBOX_TEST_LAUNCH_HOME")
@@ -84,6 +90,12 @@ func runTestUV(server string) error {
 		return nil
 
 	case len(os.Args) >= 4 && os.Args[2] == "tool" && os.Args[3] == "install":
+		// A failed resolution leaves the existing executable untouched.
+		if os.Getenv("UVBOX_TEST_INSTALL_FAILURE") != "" {
+			launchEvent(server, "/failed-install")
+			return fmt.Errorf("simulated resolution failure")
+		}
+
 		// Use the tool directory supplied by the real launcher.
 		dir := os.Getenv("UV_TOOL_BIN_DIR")
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -119,7 +131,7 @@ func testUVArchive(t *testing.T, binary string) []byte {
 
 	file, err := os.Open(binary)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("open test executable for uv archive: %v", err)
 	}
 	defer file.Close()
 
@@ -135,17 +147,17 @@ func testUVArchive(t *testing.T, binary string) []byte {
 	// Create the uv entry with the release path and executable permissions.
 	entry, err := zw.CreateHeader(header)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("create uv archive entry: %v", err)
 	}
 
 	// Supply the test binary as uv so the launcher can run it after extraction.
 	if _, err := io.Copy(entry, file); err != nil {
-		t.Fatal(err)
+		t.Fatalf("copy test executable into uv archive: %v", err)
 	}
 
 	// Closing the writer finishes the ZIP directory before the mirror serves it.
 	if err := zw.Close(); err != nil {
-		t.Fatal(err)
+		t.Fatalf("finish uv archive: %v", err)
 	}
 
 	return archive.Bytes()
@@ -161,13 +173,26 @@ func helperEnvironment() []string {
 // Only one should download uv and install the package, but all four apps
 // must be able to run together once setup is complete.
 func TestConcurrentFirstLaunch(t *testing.T) {
+	checkConcurrentLaunch(t, false)
+}
+
+// TestConcurrentRecovery checks that waiters reuse a repaired installation
+// instead of resetting it again while the first application is running.
+func TestConcurrentRecovery(t *testing.T) {
+	checkConcurrentLaunch(t, true)
+}
+
+// checkConcurrentLaunch exercises the same lock and execution gates for
+// both an empty installation and a stale package listing.
+func checkConcurrentLaunch(t *testing.T, damaged bool) {
+	t.Helper()
 	const count = 4
 
 	// Prepare an isolated installation and an offline uv release.
 	home := t.TempDir()
 	binary, err := os.Executable()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("locate concurrent launcher test executable: %v", err)
 	}
 	archive := testUVArchive(t, binary)
 
@@ -177,11 +202,22 @@ func TestConcurrentFirstLaunch(t *testing.T) {
 	defer server.Close()
 	defer cancel()
 
+	// Simulate a previous install whose script is missing. The first launcher
+	// downloads uv to inspect the listing, then again during the clean reset.
+	var want int32 = 1
+	if damaged {
+		counts.installs.Store(1)
+		want = 2
+	}
+
 	runConcurrentLaunchers(t, ctx, cancel, binary, home, server.URL, count)
 
 	// Every waiter should reuse the first launcher's installation.
-	if counts.downloads.Load() != 1 || counts.installs.Load() != 1 || counts.runs.Load() != count {
-		t.Fatalf("downloads=%d installs=%d runs=%d", counts.downloads.Load(), counts.installs.Load(), counts.runs.Load())
+	if downloads, installs := counts.downloads.Load(), counts.installs.Load(); downloads != want || installs != want {
+		t.Fatalf("downloads=%d installs=%d, want %d each", downloads, installs, want)
+	}
+	if runs := counts.runs.Load(); runs != count {
+		t.Fatalf("application runs=%d, want %d", runs, count)
 	}
 }
 
@@ -189,6 +225,7 @@ func TestConcurrentFirstLaunch(t *testing.T) {
 type launchCounts struct {
 	downloads atomic.Int32
 	installs  atomic.Int32
+	failures  atomic.Int32
 	runs      atomic.Int32
 }
 
@@ -215,17 +252,16 @@ func newLaunchTestServer(ctx context.Context, archive []byte, count int32) (*htt
 		case "/install":
 			counts.installs.Add(1)
 
+		case "/failed-install":
+			counts.failures.Add(1)
+
 		case "/run":
 			// Holding the lock during app execution would strand the first app here.
 			waitForAll(ctx, w, &counts.runs, count, finish)
 
 		default:
-			// Only the first launcher should need the platform-specific uv archive.
-			if counts.downloads.Add(1) > 1 {
-				http.Error(w, "duplicate download", http.StatusConflict)
-				return
-			}
-
+			// Tests assert the expected download count after all launches.
+			counts.downloads.Add(1)
 			_, _ = w.Write(archive)
 		}
 	}))
@@ -318,6 +354,6 @@ func TestInstallationLockProcessExit(t *testing.T) {
 		return nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("check installation lock reuse after child exit: %v", err)
 	}
 }

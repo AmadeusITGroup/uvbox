@@ -102,7 +102,46 @@ func ensurePackageInstalled(box *Box, cfg Configuration) error {
 		return err
 	}
 
-	version, install, err := cfg.versionForLaunch(box.clients.version, current.Version, installed)
+	// Check the listed installation before updating. An update failure alone
+	// must never cause us to discard a working application.
+	var missing bool
+	if installed {
+		missing, err = box.scriptMissing(cfg.PackageScript())
+		if err != nil {
+			// An ordinary update may fix the script. Leave the final diagnosis
+			// to verification rather than resetting an uncertain installation.
+			logger.Warn("Could not verify the application executable; continuing without reinstalling", logger.Args(
+				"package", box.PackageName,
+				"script", cfg.PackageScript(),
+				"error", err,
+			))
+		}
+	}
+
+	// Only confirmed absence permits a clean reinstall.
+	if err == nil && missing {
+		reset, err := box.resetDamagedInstallation()
+		if err != nil {
+			return fmt.Errorf("recover installation for %s: %w", box.PackageName, err)
+		}
+
+		if reset {
+			current, installed = InstalledPackage{}, false
+		}
+	}
+
+	// Use normal version selection and constraints even after a reset.
+	if err := installOrUpdatePackage(box, cfg, current.Version, installed); err != nil {
+		return fmt.Errorf("prepare %s for launch: %w", box.PackageName, err)
+	}
+
+	return box.verifyInstallation(cfg.PackageScript())
+}
+
+// installOrUpdatePackage installs the configured version or updates an existing
+// installation. If an automatic update fails, the launcher can still try the old app.
+func installOrUpdatePackage(box *Box, cfg Configuration, current string, installed bool) error {
+	version, install, err := cfg.versionForLaunch(box.clients.version, current, installed)
 	if err != nil {
 		return fmt.Errorf("check version for %s: %w", box.PackageName, err)
 	}
@@ -120,10 +159,10 @@ func ensurePackageInstalled(box *Box, cfg Configuration) error {
 	}
 
 	// If an automatic update fails, still try to launch the existing application.
-	if err := box.UpdatePackageWithSpinner(current.Version, version, constraints); err != nil {
+	if err := box.UpdatePackageWithSpinner(current, version, constraints); err != nil {
 		logger.Error("Failed to update", logger.Args(
 			"package", box.PackageName,
-			"currentVersion", current.Version,
+			"currentVersion", current,
 			"newVersion", version,
 			"error", err,
 		))
