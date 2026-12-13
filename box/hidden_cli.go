@@ -36,7 +36,7 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 		Short: "Clean cache (uv)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := b.CleanCache()
+			err := b.withInstallationLock(b.CleanCache)
 			if err != nil {
 				return fmt.Errorf("clean cache: %w", err)
 			}
@@ -64,37 +64,15 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 		Short: "Update the package to the latest available version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			preUpdateVersion, err := b.InstalledPackageVersion()
-			if err != nil {
-				return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
-			}
-
-			// An explicit update checks the version even when automatic updates are off.
-			version, err := cfg.PackageVersion(b.clients.version)
-			if err != nil {
-				return fmt.Errorf("check version for %s: %w", b.PackageName, err)
-			}
-
-			err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileURL(version))
-			if err != nil {
-				return err
-			}
-
-			postUpdateVersion, err := b.InstalledPackageVersion()
-			if err != nil {
-				return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
-			}
-
-			if preUpdateVersion == postUpdateVersion {
-				fmt.Println("Already up-to-date. 🎉")
-			} else {
-				fmt.Printf("Updated from %s to %s. 🚀\n", preUpdateVersion, postUpdateVersion)
-			}
-			return nil
+			return b.withInstallationLock(func() error {
+				return runSelfUpdate(b, cfg)
+			})
 		},
 	}
 
 	exitCode := 0
+	// A forwarded uv command can launch this box again. Holding the lock
+	// across arbitrary user commands could deadlock the nested launch.
 	var uvCmd = &cobra.Command{
 		Use:   "uv",
 		Short: "Run uv executable with the isolated environment",
@@ -114,7 +92,7 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 		Short: "Remove installation",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := b.Uninstall()
+			err := b.withInstallationLock(b.Uninstall)
 			if err != nil {
 				return fmt.Errorf("uninstall: %w", err)
 			}
@@ -136,4 +114,36 @@ func runHiddenCLI(b *Box, cfg Configuration) (int, error) {
 		return 1, err
 	}
 	return exitCode, nil
+}
+
+// runSelfUpdate reports the result of an explicit update. Unlike an automatic
+// update at launch, a failed self update must return an error to the caller.
+func runSelfUpdate(b *Box, cfg Configuration) error {
+	preUpdateVersion, err := b.InstalledPackageVersion()
+	if err != nil {
+		return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
+	}
+
+	// An explicit update checks the version even when automatic updates are off.
+	version, err := cfg.PackageVersion(b.clients.version)
+	if err != nil {
+		return fmt.Errorf("check version for %s: %w", b.PackageName, err)
+	}
+
+	err = b.InstallPackageWithSpinner(version, cfg.PackageConstraintsFileURL(version))
+	if err != nil {
+		return err
+	}
+
+	postUpdateVersion, err := b.InstalledPackageVersion()
+	if err != nil {
+		return fmt.Errorf("get installed version of %s: %w", b.PackageName, err)
+	}
+
+	if preUpdateVersion == postUpdateVersion {
+		fmt.Println("Already up-to-date. 🎉")
+	} else {
+		fmt.Printf("Updated from %s to %s. 🚀\n", preUpdateVersion, postUpdateVersion)
+	}
+	return nil
 }
