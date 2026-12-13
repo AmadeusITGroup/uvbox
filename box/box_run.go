@@ -67,8 +67,7 @@ func (b *Box) runCommand(executable string, args []string) (int, error) {
 		return 0, nil
 	}
 
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exitErr.ExitCode(), nil
 	}
 	return 1, err

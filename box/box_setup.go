@@ -353,43 +353,52 @@ func extractArchive(source []byte, destination string) error {
 		return fmt.Errorf("format does not support extraction")
 	}
 
-	// Normalize destination to absolute path for secure path validation
-	destination, err = filepath.Abs(destination)
-	if err != nil {
-		return fmt.Errorf("failed to get absolute destination path: %w", err)
-	}
-
-	// Create the destination directory if it doesn't exist
+	// Anchor every entry lookup to the destination, including through existing symlinks.
 	if err := os.MkdirAll(destination, 0755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
 	}
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		return fmt.Errorf("failed to open destination directory: %w", err)
+	}
+	defer root.Close()
 
-	// Handler is called for each file in the archive.
-	// The library uses this callback pattern to give us control over how files are written,
-	// allowing us to implement security checks and handle different file types appropriately.
-	handler := func(ctx context.Context, f archives.FileInfo) error {
-		targetPath := filepath.Join(destination, f.NameInArchive)
-
-		// Security: Prevent path traversal attacks (e.g., "../../../etc/passwd")
-		// by ensuring the resolved path stays within our destination directory
-		cleanPath := filepath.Clean(targetPath)
-		if !strings.HasPrefix(cleanPath, filepath.Clean(destination)+string(os.PathSeparator)) {
+	// Reject absolute paths and entries naming the destination itself.
+	var forwardLinks []string
+	handler := func(_ context.Context, f archives.FileInfo) error {
+		targetPath := filepath.Clean(f.NameInArchive)
+		if targetPath == "." || !filepath.IsLocal(f.NameInArchive) {
 			return fmt.Errorf("invalid file path (path traversal attempt): %s", f.NameInArchive)
 		}
 
-		// Handle directories: create them and continue to next entry
+		// Root accepts only permission bits, not archive type flags.
 		if f.IsDir() {
-			return os.MkdirAll(targetPath, f.Mode())
+			return root.MkdirAll(targetPath, f.Mode().Perm())
 		}
 
-		// Ensure parent directories exist for this file
-		if err := os.MkdirAll(filepath.Dir(targetPath), 0755); err != nil {
+		parent := filepath.Dir(targetPath)
+		if err := root.MkdirAll(parent, 0755); err != nil {
 			return fmt.Errorf("failed to create parent directory for %s: %w", targetPath, err)
 		}
 
-		// Handle symbolic links
-		if f.LinkTarget != "" {
-			return os.Symlink(f.LinkTarget, targetPath)
+		if link := f.LinkTarget; link != "" {
+			// Root.Symlink confines the link name, not its target. Resolve from
+			// the link's parent without cleaning away symlinks before "..".
+			relative := parent + string(os.PathSeparator) + link
+			if os.IsPathSeparator(link[0]) || filepath.VolumeName(link) != "" || !filepath.IsLocal(relative) {
+				return fmt.Errorf("invalid symlink target for %s: %s", targetPath, link)
+			}
+			_, statErr := root.Stat(relative)
+			if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("invalid symlink target for %s: %w", targetPath, statErr)
+			}
+			if err := root.Symlink(link, targetPath); err != nil {
+				return err
+			}
+			if statErr != nil {
+				forwardLinks = append(forwardLinks, targetPath)
+			}
+			return nil
 		}
 
 		// Handle regular files: open from archive, create on disk, copy contents
@@ -399,7 +408,7 @@ func extractArchive(source []byte, destination string) error {
 		}
 		defer rc.Close()
 
-		outFile, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
+		outFile, err := root.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode().Perm())
 		if err != nil {
 			return fmt.Errorf("failed to create file %s: %w", targetPath, err)
 		}
@@ -409,15 +418,22 @@ func extractArchive(source []byte, destination string) error {
 		}
 
 		// Preserve original modification time from the archive
-		if err := os.Chtimes(targetPath, f.ModTime(), f.ModTime()); err != nil {
+		if err := root.Chtimes(targetPath, f.ModTime(), f.ModTime()); err != nil {
 			return fmt.Errorf("failed to set modification time for %s: %w", targetPath, err)
 		}
 
 		return nil
 	}
 
-	// Walk through all entries in the archive and process each one via the handler
-	if err := extractor.Extract(ctx, stream, handler); err != nil {
+	err = extractor.Extract(ctx, stream, handler)
+
+	// Later entries can change how a forward link resolves, even on partial extraction.
+	for _, name := range forwardLinks {
+		if _, statErr := root.Stat(name); statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("invalid symlink target for %s: %w", name, statErr), root.Remove(name))
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("failed to extract archive: %w", err)
 	}
 

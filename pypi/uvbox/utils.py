@@ -61,13 +61,13 @@ SUPPORTED_PLATFORMS: List[Platform] = [
     ),
     Platform(
         binary_suffix="",
-        wheel_platform="macosx_10_9_x86_64",
+        wheel_platform="macosx_13_0_x86_64",
         go_os="darwin",
         go_arch="amd64",
     ),
     Platform(
         binary_suffix="",
-        wheel_platform="macosx_11_0_arm64",
+        wheel_platform="macosx_13_0_arm64",
         go_os="darwin",
         go_arch="arm64",
     ),

@@ -4,29 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
-
-// Inspect each request before it reaches the network. Simulate expiration
-// immediately so the tests never have to wait for the real download timeout.
-type timeoutTransport struct {
-	t       *testing.T
-	maxWait time.Duration
-}
-
-func (tr timeoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	deadline, ok := req.Context().Deadline()
-	if !ok {
-		tr.t.Error("request has no deadline")
-	} else if remaining := time.Until(deadline); remaining <= 0 || remaining > tr.maxWait {
-		tr.t.Errorf("request deadline in %s, expected at most %s", remaining, tr.maxWait)
-	}
-
-	return nil, context.DeadlineExceeded
-}
 
 func TestLauncherHTTPTimeouts(t *testing.T) {
 	tests := []struct {
@@ -61,38 +46,108 @@ uv.download-timeout = "10m"`,
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			// Build the launcher's clients from the same TOML a user would supply.
 			var cfg Configuration
 			if err := toml.Unmarshal([]byte(tc.config), &cfg); err != nil {
 				t.Fatal(err)
 			}
-
-			// Each launcher owns its clients. Other tests can keep using the real network.
 			clients := cfg.httpClients()
-			check := func(name string, client *http.Client, want time.Duration) {
-				t.Helper()
-				if client.Timeout != want {
-					t.Fatalf("%s timeout = %s, want %s", name, client.Timeout, want)
-				}
-				client.Transport = timeoutTransport{t: t, maxWait: want}
-			}
-			check("version", clients.version, tc.version)
-			check("constraints", clients.constraints, tc.constraints)
-			check("archive", clients.archive, tc.archive)
 
-			const url = "https://example.invalid"
-			cfg.Package.Version.Dynamic = url
+			// Exercise the dynamic version lookup with its own deadline.
+			t.Run("version", func(t *testing.T) {
+				checkHTTPTimeout(t, clients.version, tc.version, false, func(url string) error {
+					cfg.Package.Version.Dynamic = url
+					_, err := cfg.PackageVersion(clients.version)
+					return err
+				})
+			})
 
-			if _, err := cfg.PackageVersion(clients.version); !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatalf("expected version check timeout, got %v", err)
+			// Constraints downloads must not inherit the version lookup timeout.
+			t.Run("constraints", func(t *testing.T) {
+				checkHTTPTimeout(t, clients.constraints, tc.constraints, false, func(url string) error {
+					_, err := prepareConstraintsFile(clients.constraints, url)
+					return err
+				})
+			})
+
+			// Use the same download path for stalls before and after the headers.
+			archive := func(url string) error {
+				_, err := downloadArchiveContent(clients.archive, url)
+				return err
 			}
 
-			if _, err := prepareConstraintsFile(clients.constraints, url); !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatalf("expected constraints timeout, got %v", err)
-			}
+			t.Run("archive", func(t *testing.T) {
+				checkHTTPTimeout(t, clients.archive, tc.archive, false, archive)
+			})
 
-			if _, err := downloadArchiveContent(clients.archive, url); !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatalf("expected archive timeout, got %v", err)
-			}
+			t.Run("archive body", func(t *testing.T) {
+				checkHTTPTimeout(t, clients.archive, tc.archive, true, archive)
+			})
 		})
 	}
+}
+
+// checkHTTPTimeout verifies that the launcher cancels a stalled request at the
+// configured deadline and reports the timeout without exposing the request URL.
+// When stallBody is true, the server sends headers before it stops responding.
+func checkHTTPTimeout(
+	t *testing.T,
+	client *http.Client,
+	want time.Duration,
+	stallBody bool,
+	request func(string) error,
+) {
+	t.Helper()
+
+	// Distinguish configuration errors from failures to enforce the deadline.
+	if client.Timeout != want {
+		t.Fatalf("timeout = %s, want %s", client.Timeout, want)
+	}
+
+	// Stall before or after headers on an in-memory connection so only virtual time passes.
+	synctest.Test(t, func(t *testing.T) {
+		canceled := false
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Flushing forces the client to wait in a body read rather than in Get.
+			if stallBody {
+				if err := http.NewResponseController(w).Flush(); err != nil {
+					t.Errorf("flush headers: %v", err)
+				}
+			}
+
+			// Only the client should end the request.
+			<-r.Context().Done()
+			canceled = true
+		}))
+
+		// Replace only the transport, keeping the launcher's timeout policy.
+		client.Transport = server.Client().Transport
+
+		// Measure the entire request, including any time spent reading the body.
+		start := time.Now()
+		err := request(server.URL + "?token=secret")
+		elapsed := time.Since(start)
+
+		// Verify the cause and exact deadline, not just that the request failed.
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected deadline exceeded, got %v", err)
+		}
+		if elapsed != want {
+			t.Errorf("timed out after %s, want %s", elapsed, want)
+		}
+
+		// The user should see which operation timed out, but never the token.
+		if strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "request timed out") {
+			t.Errorf("expected redacted timeout, got %v", err)
+		}
+		if stallBody && !strings.Contains(err.Error(), "read uv archive") {
+			t.Errorf("expected archive body read timeout, got %v", err)
+		}
+
+		// Wait for the handler to observe cancellation before reading its result.
+		synctest.Wait()
+		if !canceled {
+			t.Error("server did not observe request cancellation")
+		}
+	})
 }

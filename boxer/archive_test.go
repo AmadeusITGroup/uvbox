@@ -76,6 +76,11 @@ func checkArchiveRoundTrip(t *testing.T, extension, source, want string) {
 	// The builder's extractor detects both formats from their contents.
 	extracted := filepath.Join(dir, "extracted")
 	if err := extractArchive(data, extracted); err != nil {
+		// Keep only the synthetic input, never a user's package or the extraction tree.
+		fixture := filepath.Join(t.ArtifactDir(), "synthetic-demo"+extension)
+		if writeErr := os.WriteFile(fixture, data, 0600); writeErr != nil {
+			t.Logf("save synthetic archive: %v", writeErr)
+		}
 		t.Fatal(err)
 	}
 
